@@ -251,6 +251,85 @@ You can use VLC Media Player to capture and view live video from a CSI camera. H
 
 Now you should be able to see live video from your CSI camera in VLC.
 
+> **Sparrow Hawk (R-Car V4H SBC):** the steps above do not apply to this board. Use Camshark as described in the next section.
+
+#### Sparrow Hawk (R-Car V4H SBC): Raspberry Pi Camera V2 / V3 with Camshark
+On the Sparrow Hawk (R-Car V4H SBC) the camera is not a plain V4L2 capture device: the picture goes through `sensor -> CSI-2 -> ISP -> VIN`, the links are fixed, and libcamera configures and debayers the pipeline in user space. VLC **Open Capture Device** cannot show it. Use **Camshark**, which runs on a Linux host and controls the camera on the board over SSH.
+
+Camshark is a host tool and is not part of the Ubuntu image. This guide was written with **Camshark 0.3.0**, source: <https://gitlab.freedesktop.org/camera/camshark>. Install it on the host with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv tool install git+https://gitlab.freedesktop.org/camera/camshark.git
+camshark --help
+```
+
+| Camera | Sensor | Connector |
+| ------ | ------ | --------- |
+| Pi Camera V2 | IMX219 | J1 |
+| Pi Camera V3 | IMX708 | J2 |
+
+1. **Enable the camera overlay.** Set the line of your connector and sensor to `1` (or `yes`) in `uEnv.txt` on the boot partition and reboot. Nothing is enabled by default: the camera lines are commented out in the shipped file.
+
+   ```ini
+   enable_overlay_csi_j1_imx219=1
+   #enable_overlay_csi_j2_imx219=1
+   ```
+
+   The lines for the IMX708 (`enable_overlay_csi_j1_imx708`, `enable_overlay_csi_j2_imx708`) exist only on images that contain the IMX708 overlays; use the lines that are in your `uEnv.txt`.
+
+   - Enable one sensor per connector. The J1 IMX219 and J1 IMX708 overlays both use the same I2C bus (`i2c1`) and CSI-2 input (`csi40`), and the J2 overlays both use `i2c2` and `csi41`, so the two overlays of one connector cannot be enabled together.
+   - Enable only the overlay of a connector that has a camera fitted. With the J1 and J2 IMX708 overlays enabled and J2 empty, the IMX708 on J2 failed to probe (`failed to read chip id ... error -5`), the `rcar-vin` driver did not register and there was no `/dev/media*` device.
+   - For how to edit `uEnv.txt`, see [How to edit uEnv.txt](../ubuntu_core/README.md#4212-how-to-edit-uenvtxt) in the Ubuntu Core guide.
+
+2. **Check the camera on the board.** `cam -l` must list the camera before you start Camshark:
+
+   ```bash
+   cam -l
+   ls -l /dev/media0 /dev/video*
+   media-ctl -d /dev/media0 -p
+   ```
+
+   Example output with the Pi Camera V2 on J1:
+
+   ```text
+   Available cameras:
+   1: External camera 'imx219' (/base/soc/i2c@e6508000/cam@10)
+   ```
+
+   With a second camera fitted, a second line is listed (for example `2: External camera 'imx708' (/base/soc/i2c@e6510000/sensor@1a)`). The camera name is the path in parentheses. The numeric order can change, so use the path to identify a camera.
+
+3. **Start Camshark on the host.** The host is the Linux PC on which you installed Camshark, not the board. The host must:
+
+   - reach the board by its IP address (`<BOARD_IP>`), for example on the same LAN;
+   - reach port 50054 of the board directly: with `--no-tunnel` Camshark connects to `<BOARD_IP>:50054` instead of tunnelling the image data through SSH, so a firewall must not block that port;
+   - log in to `root@<BOARD_IP>` over SSH **without a password** (for example with an SSH key), because Camshark starts its server on the board through SSH;
+   - have a graphical session, because Camshark opens a window.
+
+   Start it:
+
+   ```bash
+   DISPLAY=:0 XAUTHORITY=<HOME>/.Xauthority camshark -v --no-tunnel -t 20 root@<BOARD_IP>
+   ```
+
+   Arguments of this command (from `camshark --help` of Camshark 0.3.0):
+
+   | Argument | Meaning |
+   | -------- | ------- |
+   | `DISPLAY=:0` `XAUTHORITY=<HOME>/.Xauthority` | Not Camshark options. They select the X display and its authority file so that the window opens when the command is started from a shell that is not part of the desktop session. Omit them when you start Camshark from a terminal of the desktop session |
+   | `-v` | Print more messages |
+   | `--no-tunnel` | Do not tunnel the image data through SSH; use a direct socket connection to the board (port 50054 of the board) |
+   | `-t 20` | Time to wait for the connection, in seconds (default 10) |
+   | `root@<BOARD_IP>` | SSH address of the board; the login must work without a password |
+
+   Camshark also accepts `-c <index>` to choose the camera index (default 1); it is not used above.
+
+   In the Camshark window: select IMX219 or IMX708 from the camera list, select a viewfinder/profile configuration, start the stream, and stop it before switching to the other camera.
+
+**Notes**
+- The Camshark server that Camshark uploads to the board needs the libcamera **Python binding**. Images built with the libcamera userspace step of the build scripts include it (copied from the Yocto rootfs). If the server stops with `ModuleNotFoundError: No module named 'libcamera'`, the image was built without it: check with `python3 -c "import libcamera"`.
+- If Camshark only repeats `Connecting ...` after the board was flashed again, the SSH host key of the board changed. Remove the old key on the host (`ssh-keygen -R <BOARD_IP>`) and run `ssh root@<BOARD_IP> true` once.
+- Only one program can use a camera at a time. Stop the Camshark stream and close Camshark before you run another libcamera application. A stale server can be stopped from the board console with `pkill -f camshark_server.pyz`.
+
 ### Default Web Browser
 
 Ubuntu LXDE comes with a default web browser pre-installed. This browser provides essential features for browsing the internet and is lightweight, making it suitable for low-resource systems.
@@ -333,3 +412,4 @@ Ubuntu LXDE provides an easy way to connect to Bluetooth devices. Follow these s
 ### Known issues:
 
 - The taskbar may not display the correct screen width on some systems. Workaround: Open terminal on LXDE, and run the command `lxpanelctl menu`, then change the Width to 0%.
+- Sparrow Hawk (R-Car V4H SBC): the camera cannot be shown in VLC with **Open Capture Device**. The picture goes through the ISP (`sensor -> CSI-2 -> ISP -> VIN`, links fixed) and libcamera configures and debayers it. The only `/dev/video*` node that carries data (`/dev/video4`, VIN0, with the J1 camera) streams in its raw Bayer format `RG10` and fails for every converted format tested (`YUYV`, `NV12`, `UYVY`, `XR24`) with `VIDIOC_STREAMON returned -1 (Broken pipe)`. VLC selects `YUYV` 1920x1080 through libv4lconvert, so it fails to start streaming (`cannot start streaming: Broken pipe`, `Your input can't be opened`). The other VIN nodes also fail with `Broken pipe` (tested on `/dev/video5` and `/dev/video11` at `RG10`) and deliver no frames.
