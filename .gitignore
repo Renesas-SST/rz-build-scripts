@@ -1,0 +1,3 @@
+# Proprietary Renesas vendor packages (never commit or push to remote)
+RTK0EF*.zip
+rz-cmn-srp/RTK0EF*.zip
