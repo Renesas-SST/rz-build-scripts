@@ -306,7 +306,7 @@ check_pkg_require(){
 	fi
 	if [ ! -e "${TOP_DIR}/${REN_V2H_CODEC_LIB_PKG}${SUFFIX_ZIP}" ]; then
 		log_error "Cannot find ${REN_V2H_CODEC_LIB_PKG}${SUFFIX_ZIP} !"
-		echo "Please download 'RZ/V2H AI SDK v8.00 source package' (${REN_V2H_SDK_PKG}${SUFFIX_ZIP}) from the Renesas RZ/V2H AI SDK page, then create the codec package with:"
+		echo "Please download 'RZ/V2H AI SDK v8.00 source package' (${REN_V2H_SDK_PKG}${SUFFIX_ZIP}) from Renesas RZ/V2H AI SDK Website (https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code), then create the codec package with:"
 		echo "    ./prepare_codec_v2h_zip.sh /path/to/${REN_V2H_SDK_PKG}${SUFFIX_ZIP} ${TOP_DIR}"
 		check=4
 	fi

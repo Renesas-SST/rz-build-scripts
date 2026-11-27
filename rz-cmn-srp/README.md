@@ -247,7 +247,7 @@ To perform yocto build with all RZ SOc's IP's functioning, you will need to down
 | File                             |   Description                                                                                                                |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------|
 | [RTK0EF0045Z15001ZJ-v1.1.0_EN.zip](https://www.renesas.com/us/en/document/swo/rz-mpu-video-codec-library-evaluation-version-rzg2l-rtk0ef0045z15001zj-v110xxzip?r=1535641) | RZ codec driver and HAL package. |
-| `RTK0EF0180F08000SJ-v8.00_codec.zip` | RZ/V2H codec package, made by `prepare_codec_v2h_zip.sh` from `RTK0EF0180F08000SJ_linux-src.zip` (RZ/V2H AI SDK v8.00 source package from the Renesas RZ/V2H AI SDK page, click-through license). |
+| [RTK0EF0180F08000SJ_linux-src.zip](https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code) | RZ/V2H AI SDK v8.00 source package. `prepare_codec_v2h_zip.sh` makes the RZ/V2H codec driver and HAL package `RTK0EF0180F08000SJ-v8.00_codec.zip` from it. |
 
 > [!IMPORTANT]
 > Simply running `rz_builder.sh` will show the available command options.
@@ -258,7 +258,7 @@ To perform yocto build with all RZ SOc's IP's functioning, you will need to down
 
 Once downloaded, place the zip file in the **same directory as `rz_builder.sh`** and rerun the build script — it will take care of the rest.
 
-The RZ/V2H codec package is not a Renesas download of its own. Create it once from the AI SDK source package and keep it next to `rz_builder.sh`:
+The RZ/V2H codec package `RTK0EF0180F08000SJ-v8.00_codec.zip` is not a Renesas download of its own. Download [RTK0EF0180F08000SJ_linux-src.zip](https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code) (click-through license), create the codec package once from it and keep it next to `rz_builder.sh`:
 
 ```bash
 ./prepare_codec_v2h_zip.sh /path/to/RTK0EF0180F08000SJ_linux-src.zip .
