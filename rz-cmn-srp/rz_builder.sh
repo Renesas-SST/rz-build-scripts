@@ -23,6 +23,13 @@ REN_GPU_MALI_LIB_META_FEATURE="meta-rz-features_graphics_v1.1.2"
 REN_VEDIO_CODEC_LIB_PKG="RTK0EF0045Z15001ZJ-v1.1.0_EN"
 REN_VEDIO_CODEC_LIB_META_FEATURE="meta-rz-features_codec_v1.1.0"
 
+# RZ/V2H Hardware Codec: the codec layer (meta-rz-codecs: UVCS/OMX v4.3.4.0, DRP) is taken directly from the
+# RZ/V2H AI SDK v8.00 source package and extracted as meta-rz-codecs-v2h, next to the RZ/G2L one
+REN_V2H_SDK_PKG="RTK0EF0180F08000SJ_linux-src"
+REN_V2H_SDK_RECIPE_TAR="rzv2h_ai-sdk_yocto_recipe_v8.00.tar.gz"
+REN_V2H_SDK_CODEC_LAYER="meta-rz-features/meta-rz-codecs"
+REN_V2H_CODEC_LAYER="meta-rz-features/meta-rz-codecs-v2h"
+
 SUFFIX_ZIP=".zip"
 SUFFIX_TAR=".tar.gz"
 
@@ -297,6 +304,11 @@ check_pkg_require(){
 		log_error "Cannot find ${REN_VEDIO_CODEC_LIB_PKG}${SUFFIX_ZIP} !"
 		echo "Please download 'RZ MPU Codec Library' from Renesas RZ/G2L Website (https://www.renesas.com/us/en/document/swo/rz-mpu-video-codec-library-evaluation-version-rzg2l-rtk0ef0045z15001zj-v110xxzip?r=1535641)"
 		check=3
+	fi
+	if [ ! -e "${TOP_DIR}/${REN_V2H_SDK_PKG}${SUFFIX_ZIP}" ]; then
+		log_error "Cannot find ${REN_V2H_SDK_PKG}${SUFFIX_ZIP} !"
+		echo "Please download 'RZ/V2H AI SDK v8.00 source code' (${REN_V2H_SDK_PKG}${SUFFIX_ZIP}) from Renesas RZ/V2H AI SDK Website (https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code)"
+		check=4
 	fi
 
 	[ ${check} -ne 0 ] && echo "Package check failed. Fix errors and copy dependencies here." && exit 1
@@ -664,6 +676,20 @@ unpack_codec() {
 
 	extract_to_meta "${pkg_file}" "${zip_dir}/${codec}" "${RZ_TARGET_DIR}"
 	rm -fr ${zip_dir}
+
+	# RZ/V2H hardware codec: extract meta-rz-codecs of the RZ/V2H AI SDK straight from the SDK zip, renamed to
+	# meta-rz-codecs-v2h so that it can sit next to the RZ/G2L one; patches/ and files_to_add/ of
+	# meta-rz-features then port it
+	pkg_file=${WORKSPACE}/${REN_V2H_SDK_PKG}${SUFFIX_ZIP}
+	unzip -p "${pkg_file}" "${REN_V2H_SDK_RECIPE_TAR}" | \
+		tar -xz --no-same-owner -C "${RZ_TARGET_DIR}" --wildcards \
+			--transform "s,^${REN_V2H_SDK_CODEC_LAYER},${REN_V2H_CODEC_LAYER}," "${REN_V2H_SDK_CODEC_LAYER}/*"
+	local rc=("${PIPESTATUS[@]}")
+	if [ "${rc[0]}" -ne 0 ] || [ "${rc[1]}" -ne 0 ] || [ ! -f "${RZ_TARGET_DIR}/${REN_V2H_CODEC_LAYER}/conf/layer.conf" ]; then
+		log_error "Failed to extract ${REN_V2H_SDK_CODEC_LAYER} from ${REN_V2H_SDK_RECIPE_TAR} in ${pkg_file}"
+		exit 1
+	fi
+	sync
 }
 
 # Set or replace a variable in auto.conf
