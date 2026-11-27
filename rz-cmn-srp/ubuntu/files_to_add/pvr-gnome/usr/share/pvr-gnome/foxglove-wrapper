@@ -2,7 +2,7 @@
 # GPU-aware Foxglove Studio launcher.
 # On PowerVR (V4H): force X11 + disable GPU compositing — Ozone/Wayland garbles
 #   text via cross-process dma-buf failure on zink.
-# On Panfrost/Mesa (G2L): pass through — native Wayland works.
+# On Mesa Panfrost boards (G2L): pass through — native Wayland works.
 # Installed over /opt/Foxglove/foxglove-studio via dpkg-divert;
 # the real binary is "$0.real".
 
