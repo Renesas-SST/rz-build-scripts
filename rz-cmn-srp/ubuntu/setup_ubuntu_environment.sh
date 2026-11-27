@@ -70,6 +70,33 @@ log_info(){
 	echo -e "\033[32;1;4m${string}\033[0m"
 }
 
+# Returns 0 when the Yocto rootfs ($1) was built for an R-Car V4H board.
+# V4H_BUILD in config.ini can force the answer: 1 = V4H, 0 = not V4H, auto = detect
+# from the V4H device trees (r8a779g*, sparrow-hawk) staged under boot/.
+is_v4h_build() {
+	local yocto_rootfs="$1"
+	case "${V4H_BUILD:-auto}" in
+		1) return 0 ;;
+		0) return 1 ;;
+	esac
+	find "${yocto_rootfs}/boot" \( -name 'r8a779g*.dtb' -o -name '*sparrow-hawk*.dtb' \) \
+		-print -quit 2>/dev/null | grep -q .
+}
+
+# Handle the result of a V4H-only step: <return code> <step name> <yocto rootfs>
+# A failure is fatal for a V4H build (the image would silently miss the GPU,
+# camera or firmware support) and only a warning for any other board.
+v4h_step_result() {
+	local rc="$1" step="$2" yocto_rootfs="$3"
+	[ "$rc" -eq 0 ] && return 0
+	if is_v4h_build "$yocto_rootfs"; then
+		log_error "${step} failed. It is required for V4H."
+		exit 1
+	fi
+	log_warning "${step} failed or skipped (not a V4H build)."
+	return 0
+}
+
 # Function to clean old build artifacts
 cleanup_ubuntu_artifacts() {
 	log_info "Cleaning up old Ubuntu rootfs artifacts..."
@@ -184,45 +211,30 @@ main_ubuntu_core(){
 
 	log_info "Installing V4H board support..."
 	install_v4h_pcie_firmware "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_error "install_v4h_pcie_firmware failed. PCIe firmware is required for V4H."
-		exit 1
-	fi
+	v4h_step_result $? "install_v4h_pcie_firmware" "artifacts_rootfs_source"
 
 	install_powervr_graphics "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_powervr_graphics failed or skipped."
-	fi
+	v4h_step_result $? "install_powervr_graphics" "artifacts_rootfs_source"
 
 	setup_libdrm_pvr "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_libdrm_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_libdrm_pvr" "artifacts_rootfs_source"
 
 	setup_wayland_pvr "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_wayland_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_wayland_pvr" "artifacts_rootfs_source"
 
 	install_libcamera "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libcamera failed or skipped."
-	fi
+	v4h_step_result $? "install_libcamera" "artifacts_rootfs_source"
 
 	install_libpisp "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libpisp failed or skipped."
-	fi
+	v4h_step_result $? "install_libpisp" "artifacts_rootfs_source"
 
 	install_qos_userspace "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_qos_userspace failed or skipped."
-	fi
+	v4h_step_result $? "install_qos_userspace" "artifacts_rootfs_source"
 
 	# Install opencva
 	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "install-opencva.sh"
 	if [ $? -eq 1 ]; then
-		echo "setup dns and time failed."
+		echo "install-opencva failed."
 		exit 1
 	fi
 
@@ -369,53 +381,41 @@ main_ubuntu_gnome(){
 
 	log_info "Installing V4H board support..."
 	install_v4h_pcie_firmware "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_v4h_pcie_firmware failed or skipped."
-	fi
+	v4h_step_result $? "install_v4h_pcie_firmware" "artifacts_rootfs_source"
 
 	install_powervr_graphics "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_powervr_graphics failed or skipped."
-	fi
+	v4h_step_result $? "install_powervr_graphics" "artifacts_rootfs_source"
 
 	setup_libdrm_pvr "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_libdrm_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_libdrm_pvr" "artifacts_rootfs_source"
 
 	setup_wayland_pvr "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_wayland_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_wayland_pvr" "artifacts_rootfs_source"
 
 	install_libcamera "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libcamera failed or skipped."
-	fi
+	v4h_step_result $? "install_libcamera" "artifacts_rootfs_source"
 
 	install_libpisp "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libpisp failed or skipped."
-	fi
+	v4h_step_result $? "install_libpisp" "artifacts_rootfs_source"
 
 	install_qos_userspace "artifacts_rootfs_source" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_qos_userspace failed or skipped."
-	fi
+	v4h_step_result $? "install_qos_userspace" "artifacts_rootfs_source"
 
 	log_info "Installing GNOME desktop with PowerVR acceleration..."
 	install_gnome_pvr "artifacts_rootfs_source" "rootfs" \
 		"${SCRIPT_DIR}/files_to_add/pvr-gnome" "${SCRIPT_DIR}/files_to_add/pvr"
-	if [ $? -eq 1 ]; then
-		log_warning "install_gnome_pvr failed or skipped."
-	fi
+	v4h_step_result $? "install_gnome_pvr" "artifacts_rootfs_source"
 
 	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "setup_gnome_pvr_chroot.sh"
+	if [ $? -eq 1 ]; then
+		echo "setup_gnome_pvr_chroot failed."
+		exit 1
+	fi
 
 	# Install opencva
 	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "install-opencva.sh"
 	if [ $? -eq 1 ]; then
-		echo "setup dns and time failed."
+		echo "install-opencva failed."
 		exit 1
 	fi
 
@@ -558,40 +558,25 @@ main_ubuntu_lxde(){
 
 	log_info "Installing V4H board support for LXDE..."
 	install_v4h_pcie_firmware "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_error "install_v4h_pcie_firmware failed. PCIe firmware is required for V4H."
-		exit 1
-	fi
+	v4h_step_result $? "install_v4h_pcie_firmware" "rootfs_qt"
 
 	install_powervr_graphics "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_powervr_graphics failed or skipped."
-	fi
+	v4h_step_result $? "install_powervr_graphics" "rootfs_qt"
 
 	setup_libdrm_pvr "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_libdrm_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_libdrm_pvr" "rootfs_qt"
 
 	setup_wayland_pvr "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "setup_wayland_pvr failed or skipped."
-	fi
+	v4h_step_result $? "setup_wayland_pvr" "rootfs_qt"
 
 	install_libcamera "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libcamera failed or skipped."
-	fi
+	v4h_step_result $? "install_libcamera" "rootfs_qt"
 
 	install_libpisp "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_libpisp failed or skipped."
-	fi
+	v4h_step_result $? "install_libpisp" "rootfs_qt"
 
 	install_qos_userspace "rootfs_qt" "rootfs"
-	if [ $? -eq 1 ]; then
-		log_warning "install_qos_userspace failed or skipped."
-	fi
+	v4h_step_result $? "install_qos_userspace" "rootfs_qt"
 
 	# Install wifi and bluetooth packages
 	chroot_run_1_script ${UBUNTU_LXDE_SCRIPT_PATH} "apt_wifi_ble.sh"
@@ -630,7 +615,7 @@ main_ubuntu_lxde(){
 	# Install opencva
 	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "install-opencva.sh"
 	if [ $? -eq 1 ]; then
-		echo "setup dns and time failed."
+		echo "install-opencva failed."
 		exit 1
 	fi
 	
