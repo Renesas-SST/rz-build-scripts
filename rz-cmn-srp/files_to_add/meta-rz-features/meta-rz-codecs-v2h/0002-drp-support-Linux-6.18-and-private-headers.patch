@@ -1,0 +1,234 @@
+Subject: [PATCH] drp: support Linux 6.18 and use private headers
+
+Port the RZ/V2H DRP kernel module (kernel-module-drp 1.4.0, RZ/V2H AI SDK
+v8.00) to Linux 6.18:
+
+- DEFINE_SEMAPHORE() takes an initial count since 6.4.
+- class_create() lost its owner argument since 6.4.
+- platform_driver.remove() returns void since 6.11.
+- Drop -Werror (three pre-existing warnings fail on newer compilers).
+- Build against private copies of drp.h (drp_kernel.h/drp_uapi.h). The kernel
+  source tree carries its own, older drp.h (the in-tree DRP driver 1.00 rel.3,
+  without DRP_ERRINFO_SUSPEND) that would otherwise be found first.
+
+Compile-checked against linux-yocto 6.18.20 (vermagic 6.18.20-yocto-
+standard) with the poky gcc 14.2.0 cross toolchain. Not run on target.
+
+Upstream-Status: Pending
+---
+diff -u a/drivers/drp/drp-if.c b/drivers/drp/drp-if.c
+--- a/drivers/drp/drp-if.c
++++ b/drivers/drp/drp-if.c
+@@ -44,7 +44,8 @@
+ #include <linux/clk.h>
+ #include <linux/reset.h>
+ #include <linux/version.h>
+-#include <linux/drp.h>    /* Header file for DRP-AI Driver */
++#include <linux/version.h>
++#include "drp_kernel.h"    /* Header file for DRP-AI Driver */
+ #include "drp-core.h"     /* Header file for DRP-AI Core */
+ #include "lock_drp.h"     /* multi OS exclusion control */
+ #include <generated/autoconf.h>
+@@ -136,7 +137,14 @@
+ 
+ /* A function called from the kernel */
+ static int drp_probe(struct platform_device *pdev);
+-static int drp_remove(struct platform_device *pdev);
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0))
++#define DRP_REMOVE_RET_T void
++#define DRP_REMOVE_RETURN(v) return
++#else
++#define DRP_REMOVE_RET_T int
++#define DRP_REMOVE_RETURN(v) return (v)
++#endif
++static DRP_REMOVE_RET_T drp_remove(struct platform_device *pdev);
+ static int drp_open(struct inode *inode, struct file *file);
+ #ifdef ENABLE_DRP_SUPPORT_SHARED_MEMORY
+ static void drp_shutdown(struct platform_device *pdev);
+@@ -287,7 +295,11 @@
+ 
+ static struct drp_priv *drp_priv;
+ static DECLARE_WAIT_QUEUE_HEAD(read_q);
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0))
++static DEFINE_SEMAPHORE(rw_sem, 1);
++#else
+ static DEFINE_SEMAPHORE(rw_sem);
++#endif
+ static drp_data_t drp_data;
+ static uint32_t rw_status;
+ static uint32_t write_count;
+@@ -333,12 +345,12 @@
+     return ret;
+ }
+ 
+-static int drp_remove(struct platform_device *pdev)
++static DRP_REMOVE_RET_T drp_remove(struct platform_device *pdev)
+ {
+     drp_unregist_driver();
+     drp_unregist_device();
+ 
+-    return 0;
++    DRP_REMOVE_RETURN(0);
+ }
+ 
+ #ifdef ENABLE_DRP_SUPPORT_SHARED_MEMORY
+@@ -1125,7 +1137,11 @@
+     }
+ 
+     /* Cleate class "/sys/class/drp/" */
++    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0))
++    drp_class = class_create(DRP_DRIVER_NAME);
++#else
+     drp_class = class_create(THIS_MODULE, DRP_DRIVER_NAME);
++#endif
+     if (IS_ERR(drp_class)) {
+         ptr_err = PTR_ERR(drp_class);
+         pr_err("DRP Driver: class_create = %d\n", ptr_err);
+diff -u a/drivers/drp/drp_kernel.h b/drivers/drp/drp_kernel.h
+--- a/drivers/drp/drp_kernel.h
++++ b/drivers/drp/drp_kernel.h
+@@ -0,0 +1,22 @@
++/*
++ * Driver for the Renesas RZ/V2H DRP unit
++ *
++ * Copyright (C) 2023 Renesas Electronics Corporation
++ *
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#ifndef _DRP_H
++#define _DRP_H
++
++#include "drp_uapi.h"
++
++#endif /* _DRP_H */
+diff -u a/drivers/drp/drp_uapi.h b/drivers/drp/drp_uapi.h
+--- a/drivers/drp/drp_uapi.h
++++ b/drivers/drp/drp_uapi.h
+@@ -0,0 +1,96 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++/*
++ * Driver for the Renesas RZ/V2H DRPI unit
++ *
++ * Copyright (C) 2023 Renesas Electronics Corporation
++ *
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#ifndef _UAPI__DRP_H
++#define _UAPI__DRP_H
++
++#ifdef __KERNEL__
++#include <linux/types.h>
++#else
++#include <stdint.h>
++#endif
++#include <linux/ioctl.h>
++
++#define DRP_IO_TYPE               (46)
++#define DRP_ASSIGN                _IOW (DRP_IO_TYPE, 0, drp_data_t)
++#define DRP_START                 _IOW (DRP_IO_TYPE, 1, drp_data_t)
++#define DRP_RESET                 _IO  (DRP_IO_TYPE, 2)
++#define DRP_GET_STATUS            _IOR (DRP_IO_TYPE, 3, drp_status_t)
++#define DRP_SET_SEQ               _IOW (DRP_IO_TYPE, 6, drp_seq_t)           /* Since the sturecture size is different,            */
++#define DRP_GET_CODEC_AREA        _IOR (DRP_IO_TYPE, 11, drp_data_t)
++#define DRP_GET_OPENCVA_AREA      _IOR (DRP_IO_TYPE, 12, drp_data_t)
++#define DRP_SET_DRP_MAX_FREQ      _IOW (DRP_IO_TYPE, 13, uint32_t)
++#define DRP_READ_DRP_REG          _IOWR(DRP_IO_TYPE, 64, drp_reg_t)
++#define DRP_WRITE_DRP_REG         _IOW (DRP_IO_TYPE, 65, drp_reg_t)
++
++#define DRP_STATUS_INIT                   (0)
++#define DRP_STATUS_IDLE                   (1)
++#define DRP_STATUS_RUN                    (2)
++#define DRP_ERRINFO_SUCCESS               (0)
++#define DRP_ERRINFO_DRP_ERR               (-1)
++#define DRP_ERRINFO_RESET                 (-3)
++#define DRP_ERRINFO_SUSPEND               (-4)
++#define DRP_RESERVED_NUM                  (10)
++#define DRP_SEQ_NUM                       (20)
++#define DRP_EXE_DRP_40BIT                 (3)
++#define DRP_OPMASK_FORCE_LOAD             (0x8000)
++#define PARAM_ADDRESS_NUM                 (120)
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef struct drp_data
++{
++    uint64_t        address;
++    uint32_t        size;
++} drp_data_t;
++
++typedef struct drp_status
++{
++    uint32_t        status;
++    int32_t         err;
++    uint32_t        reserved[DRP_RESERVED_NUM];
++} drp_status_t;
++
++typedef struct iodata_info
++{
++    uint64_t        address;
++    uint32_t        size;
++    uint32_t        pos;
++} iodata_info_st;
++
++typedef struct drp_seq
++{
++    uint32_t        num;
++    uint32_t        order[DRP_SEQ_NUM];
++    uint64_t        address;
++    uint32_t        iodata_num;
++    iodata_info_st  iodata[PARAM_ADDRESS_NUM];
++} drp_seq_t;
++
++typedef struct drp_reg
++{
++    uint32_t        offset;
++    uint32_t        value;
++} drp_reg_t;
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* _UAPI__DRP_H */
+diff -u a/drivers/drp/Makefile-RZV2H b/drivers/drp/Makefile-RZV2H
+--- a/drivers/drp/Makefile-RZV2H
++++ b/drivers/drp/Makefile-RZV2H
+@@ -2,7 +2,6 @@
+ #
+ # Makefile for DRP-AI/DRP.
+ #
+-ccflags-y += -Werror
+ ccflags-y += -DDRP_CONFIG_ARCH_RZV2H
+ CFLAGS_lock_drp.o += -Wall -mno-outline-atomics
+ LDFLAGS_lock_drp.o += -lgcc
+diff -u a/drivers/drp/Makefile-RZV2N b/drivers/drp/Makefile-RZV2N
+--- a/drivers/drp/Makefile-RZV2N
++++ b/drivers/drp/Makefile-RZV2N
+@@ -2,7 +2,6 @@
+ #
+ # Makefile for DRP-AI/DRP.
+ #
+-ccflags-y += -Werror
+ ccflags-y += -DDRP_CONFIG_ARCH_RZV2N
+ CFLAGS_lock_drp.o += -Wall -mno-outline-atomics
+ LDFLAGS_lock_drp.o += -lgcc

@@ -3,6 +3,7 @@
 		"layers": {
 			"add": [
 				"meta-rz-features/meta-rz-codecs",
+				"meta-rz-features/meta-rz-codecs-v2h",
 				"rzv2h_opencv_accelerator/meta-rz-features/meta-rz-opencva",
 				"rzv_drp-ai_driver/meta-rz-features/meta-rz-drpai",
 				"meta-rz-multi-os"

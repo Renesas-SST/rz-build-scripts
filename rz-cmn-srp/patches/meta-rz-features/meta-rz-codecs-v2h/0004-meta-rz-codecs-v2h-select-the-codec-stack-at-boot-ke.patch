@@ -1,0 +1,213 @@
+From 39e3993d5e6e156cfbcebd47a3b73b8bd5b15fda Mon Sep 17 00:00:00 2001
+From: Quoc Trinh <quoctrinh021102@gmail.com>
+Date: Fri, 27 Nov 2026 13:35:58 +0700
+Subject: [PATCH 4/5] meta-rz-codecs-v2h: select the codec stack at boot, keep
+ the RZ/G2L stack in its own prefix
+
+- rz-codec-select: boot-time unit that reads the device tree compatible string, points /usr/lib, /etc/omxr,
+  /etc/xdg/gstomx.conf and the gst-omx plugin at the stack of the running SoC and loads only that SoC's uvcs
+  module (uvcs_drv_v2h on RZ/V2H, uvcs_drv on RZ/G2L and RZ/V2L); on any other SoC nothing is activated
+- bbappends of the RZ/G2L / RZ/V2L recipes omx-user-module, gstreamer1.0-omx and kernel-module-uvcs-drv: move
+  the stack to /usr/lib/rz-codec/g2l and /etc/rz-codec/g2l (vendor files unchanged), drop the uvcs_drv autoload
+
+diff --git a/meta-rz-codecs-v2h/recipes-g2l-coexistence/gstreamer1.0-omx_1.16.3.bbappend b/meta-rz-codecs-v2h/recipes-g2l-coexistence/gstreamer1.0-omx_1.16.3.bbappend
+new file mode 100644
+index 0000000..7f30755
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-g2l-coexistence/gstreamer1.0-omx_1.16.3.bbappend
+@@ -0,0 +1,23 @@
++# Coexistence with the RZ/V2H codec stack: plugin and gstomx.conf of the RZ/G2L
++# gst-omx (1.16.3) move to ${RZ_CODEC_G2L_LIBDIR}; rz-codec-select links the
++# active ones into /usr/lib/gstreamer-1.0 and /etc/xdg.
++require include/rz-codec-v2h.inc
++
++GSTREAMER_1_0_OMX_CORE_NAME = "${RZ_CODEC_G2L_LIBDIR}/libomxr_core.so"
++
++# Runs after the recipe's own set_omx_core_name postfunc
++relocate_g2l_omx() {
++    install -d ${D}${RZ_CODEC_G2L_LIBDIR}/gstreamer-1.0
++    mv ${D}${libdir}/gstreamer-1.0/libgstomx.so ${D}${RZ_CODEC_G2L_LIBDIR}/gstreamer-1.0/
++    install -d ${D}${RZ_CODEC_G2L_ETCDIR}
++    mv ${D}${sysconfdir}/xdg/gstomx.conf ${D}${RZ_CODEC_G2L_ETCDIR}/gstomx.conf
++    sed -i -e "s;^core-name=.*;core-name=${GSTREAMER_1_0_OMX_CORE_NAME};" ${D}${RZ_CODEC_G2L_ETCDIR}/gstomx.conf
++    rmdir --ignore-fail-on-non-empty ${D}${libdir}/gstreamer-1.0 ${D}${sysconfdir}/xdg 2>/dev/null || true
++}
++do_install[postfuncs] += "relocate_g2l_omx"
++
++FILES:${PN} += " \
++    ${RZ_CODEC_G2L_LIBDIR}/gstreamer-1.0/libgstomx.so \
++    ${RZ_CODEC_G2L_ETCDIR}/gstomx.conf \
++"
++FILES:${PN}-staticdev += "${RZ_CODEC_G2L_LIBDIR}/gstreamer-1.0/*.a"
+diff --git a/meta-rz-codecs-v2h/recipes-g2l-coexistence/kernel-module-uvcs-drv.bbappend b/meta-rz-codecs-v2h/recipes-g2l-coexistence/kernel-module-uvcs-drv.bbappend
+new file mode 100644
+index 0000000..3b42219
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-g2l-coexistence/kernel-module-uvcs-drv.bbappend
+@@ -0,0 +1,4 @@
++# The RZ/G2L / RZ/V2L uvcs module also lists the VDPB node in its OF table and
++# registers the misc device "uvcs", so it must not autoload on RZ/V2H.
++# rz-codec-select loads it on RZ/G2L / RZ/V2L only.
++KERNEL_MODULE_AUTOLOAD:remove = "uvcs_drv"
+diff --git a/meta-rz-codecs-v2h/recipes-g2l-coexistence/omx-user-module.bbappend b/meta-rz-codecs-v2h/recipes-g2l-coexistence/omx-user-module.bbappend
+new file mode 100644
+index 0000000..aaede4c
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-g2l-coexistence/omx-user-module.bbappend
+@@ -0,0 +1,26 @@
++# Coexistence with the RZ/V2H codec stack: the RZ/G2L / RZ/V2L OMX libraries keep
++# their vendor files unchanged but move from /usr/lib and /etc/omxr into
++# ${RZ_CODEC_G2L_LIBDIR} and ${RZ_CODEC_G2L_ETCDIR}. rz-codec-select links the
++# active stack back into the normal paths at boot.
++require include/rz-codec-v2h.inc
++
++do_install:append() {
++    install -d ${D}${RZ_CODEC_G2L_LIBDIR}
++    for f in ${D}${libdir}/libomxr_* ${D}${libdir}/libuvcs_*; do
++        [ -e "$f" ] || [ -L "$f" ] || continue
++        mv "$f" ${D}${RZ_CODEC_G2L_LIBDIR}/
++    done
++    if [ -d ${D}${sysconfdir}/omxr ]; then
++        install -d ${D}${RZ_CODEC_G2L_ETCDIR}
++        mv ${D}${sysconfdir}/omxr ${D}${RZ_CODEC_G2L_ETCDIR}/omxr
++    fi
++}
++
++FILES:${PN} += " \
++    ${RZ_CODEC_G2L_LIBDIR} \
++    ${RZ_CODEC_G2L_ETCDIR} \
++"
++
++# The same SONAMEs are shipped by the RZ/V2H package; keep them out of the shlib database.
++PRIVATE_LIBS = "libomxr_*.so.3 libomxr_*.so.0 libuvcs_*.so.3"
++RDEPENDS:${PN} += "rz-codec-select"
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.service b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.service
+new file mode 100644
+index 0000000..5384dab
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.service
+@@ -0,0 +1,14 @@
++[Unit]
++Description=Select the hardware codec stack for this SoC
++DefaultDependencies=no
++After=local-fs.target systemd-modules-load.service
++Before=sysinit.target shutdown.target
++Conflicts=shutdown.target
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++ExecStart=@SBINDIR@/rz-codec-select
++
++[Install]
++WantedBy=sysinit.target
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.sh b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.sh
+new file mode 100644
+index 0000000..a0fd2f7
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/files/rz-codec-select.sh
+@@ -0,0 +1,69 @@
++#!/bin/sh
++# Activate the hardware codec stack that matches the SoC this image boots on.
++#
++# The RZ/V2H and RZ/G2L / RZ/V2L stacks use identical library SONAMEs, the same
++# baked /etc/omxr path and the same plugin/configuration names, so only one may be
++# visible at a time. Real files live in /usr/lib/rz-codec/<soc> and
++# /etc/rz-codec/<soc>; this script points the normal paths at the active stack.
++# On any other SoC (for example R-Car V4H) nothing is activated or loaded.
++
++# RZ_CODEC_ROOT is empty on a target; it lets the script be tested against a copy of the rootfs.
++ROOT=${RZ_CODEC_ROOT:-}
++LIBROOT=$ROOT/usr/lib/rz-codec
++ETCROOT=$ROOT/etc/rz-codec
++LIBDIR=$ROOT/usr/lib
++XDGDIR=$ROOT/etc/xdg
++MARK="rz-codec/"
++
++compat=$(tr '\0' ' ' < $ROOT/proc/device-tree/compatible 2>/dev/null)
++case "$compat" in
++    *renesas,r9a09g057*)                          soc=v2h; module=uvcs_drv_v2h ;;
++    *renesas,r9a07g044*|*renesas,r9a07g054*)      soc=g2l; module=uvcs_drv ;;
++    *)                                            soc="";  module="" ;;
++esac
++
++# Remove links created by a previous run (only links that point into rz-codec/)
++cleanup_links() {
++    for l in "$LIBDIR"/lib*.so* "$LIBDIR"/gstreamer-1.0/libgstomx.so "$XDGDIR"/gstomx.conf "$ROOT"/etc/omxr; do
++        if [ -L "$l" ]; then
++            case "$(readlink "$l")" in *"$MARK"*) rm -f "$l" ;; esac
++        fi
++    done
++}
++
++cleanup_links
++rm -f "$LIBROOT/active" "$ETCROOT/active"
++
++if [ -z "$soc" ]; then
++    logger -t rz-codec-select "no supported codec SoC in /proc/device-tree/compatible; codec stack not activated"
++    exit 0
++fi
++
++if [ ! -d "$LIBROOT/$soc" ]; then
++    logger -t rz-codec-select "codec stack for $soc is not installed"
++    exit 0
++fi
++
++ln -sfn "$soc" "$LIBROOT/active"
++ln -sfn "$soc" "$ETCROOT/active"
++
++# Libraries (V2H also provides libdrp_api.so in this directory)
++for f in "$LIBROOT/active"/lib*.so*; do
++    [ -e "$f" ] || [ -L "$f" ] || continue
++    ln -sfn "rz-codec/active/$(basename "$f")" "$LIBDIR/$(basename "$f")"
++done
++
++# gst-omx plugin and its configuration
++if [ -f "$LIBROOT/active/gstreamer-1.0/libgstomx.so" ]; then
++    mkdir -p "$LIBDIR/gstreamer-1.0"
++    ln -sfn ../rz-codec/active/gstreamer-1.0/libgstomx.so "$LIBDIR/gstreamer-1.0/libgstomx.so"
++fi
++[ -f "$ETCROOT/active/gstomx.conf" ] && { mkdir -p "$XDGDIR"; ln -sfn ../rz-codec/active/gstomx.conf "$XDGDIR/gstomx.conf"; }
++[ -d "$ETCROOT/active/omxr" ] && ln -sfn rz-codec/active/omxr "$ROOT/etc/omxr"
++
++# Stale GStreamer registries may still list the other plugin path
++rm -f "$ROOT"/root/.cache/gstreamer-1.0/registry.*.bin 2>/dev/null
++
++modprobe "$module" || logger -t rz-codec-select "modprobe $module failed"
++logger -t rz-codec-select "activated $soc codec stack (module $module)"
++exit 0
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/rz-codec-select_1.0.bb b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/rz-codec-select_1.0.bb
+new file mode 100644
+index 0000000..00769b8
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-multimedia/rz-codec-select/rz-codec-select_1.0.bb
+@@ -0,0 +1,29 @@
++SUMMARY = "Boot-time selector for the RZ hardware codec stacks"
++DESCRIPTION = "Points /usr/lib, /etc/omxr, the gst-omx plugin and its configuration at the codec stack that \
++matches the SoC (RZ/V2H or RZ/G2L / RZ/V2L), and loads only that SoC's uvcs kernel module."
++LICENSE = "MIT"
++LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
++
++SRC_URI = " \
++    file://rz-codec-select.sh \
++    file://rz-codec-select.service \
++"
++S = "${UNPACKDIR}"
++
++inherit systemd allarch
++
++SYSTEMD_SERVICE:${PN} = "rz-codec-select.service"
++SYSTEMD_AUTO_ENABLE = "enable"
++
++do_install() {
++    install -d ${D}${sbindir}
++    install -m 0755 ${S}/rz-codec-select.sh ${D}${sbindir}/rz-codec-select
++    install -d ${D}${systemd_system_unitdir}
++    install -m 0644 ${S}/rz-codec-select.service ${D}${systemd_system_unitdir}/
++    sed -i -e 's,@SBINDIR@,${sbindir},g' ${D}${systemd_system_unitdir}/rz-codec-select.service
++    install -d ${D}${libdir}/rz-codec ${D}${sysconfdir}/rz-codec
++}
++
++FILES:${PN} += "${systemd_system_unitdir} ${libdir}/rz-codec ${sysconfdir}/rz-codec"
++
++RDEPENDS:${PN} = "kmod"
