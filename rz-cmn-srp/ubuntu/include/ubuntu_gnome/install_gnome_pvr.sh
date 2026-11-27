@@ -108,6 +108,20 @@ install_gnome_pvr() {
 	done
 	echo "OK: ${#yocto_libs[@]} Yocto-identical .so files copied into Ubuntu rootfs"
 
+	# dlcsrv_REL is byte-identical to the Yocto binary (/usr/local/bin there),
+	# take it from the Yocto rootfs instead of keeping a copy in git.
+	local dlcsrv=""
+	for dlcsrv in "${yocto_rootfs}/usr/local/bin/dlcsrv_REL" "${yocto_rootfs}/usr/bin/dlcsrv_REL"; do
+		[ -f "$dlcsrv" ] && break
+		dlcsrv=""
+	done
+	if [ -z "$dlcsrv" ]; then
+		echo "ERROR: Missing Yocto dlcsrv_REL (looked in usr/local/bin and usr/bin)"
+		return 1
+	fi
+	install -D -m 0755 "$dlcsrv" "${ubuntu_rootfs}/usr/bin/dlcsrv_REL" || return 1
+	echo "OK: dlcsrv_REL copied from the Yocto rootfs"
+
 	# ===== (a2) Copy deb-exclusive PVR files from files_to_add/pvr =====
 	echo ""
 	echo "Copying deb-exclusive PVR files from: $pvr_dir"
@@ -166,7 +180,7 @@ install_gnome_pvr() {
 	# ===== Summary =====
 	echo ""
 	echo "PowerVR staging summary for the GNOME desktop:"
-	echo "  base PVR: ${#yocto_libs[@]} .so from Yocto rootfs + deb-exclusive files from files_to_add/pvr"
+	echo "  base PVR: ${#yocto_libs[@]} .so + dlcsrv_REL from Yocto rootfs + deb-exclusive files from files_to_add/pvr"
 	echo "  symlinks: $((${#pvr_links[@]} + ${#gbm_links[@]})) SONAME symlinks (${#pvr_links[@]} pvr/ + ${#gbm_links[@]} gbm/)"
 	echo "  module:   pvrsrvkm.conf autoload"
 	echo "  vulkan:   ICD symlink -> powervr_icd.json"
