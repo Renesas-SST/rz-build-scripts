@@ -170,7 +170,7 @@ function set_config() {
 	fi
 
 	# Configure audio
-	copy_file_conf "ubuntu_gnome" "audio-init-core.sh" "${ROOTFS}/etc/profile.d" "755"
+	copy_file_conf "ubuntu_gnome" "audio-init-gnome.sh" "${ROOTFS}/etc/profile.d" "755"
 	if [ $? -eq 1 ]; then
 		echo "Failed to configure audio-init. Exiting."
 		return 1
