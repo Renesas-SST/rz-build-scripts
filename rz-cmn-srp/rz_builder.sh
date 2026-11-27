@@ -23,6 +23,12 @@ REN_GPU_MALI_LIB_META_FEATURE="meta-rz-features_graphics_v1.1.2"
 REN_VEDIO_CODEC_LIB_PKG="RTK0EF0045Z15001ZJ-v1.1.0_EN"
 REN_VEDIO_CODEC_LIB_META_FEATURE="meta-rz-features_codec_v1.1.0"
 
+# RZ/V2H Hardware Codec package (RZ/V2H AI SDK v8.00 meta-rz-codecs: UVCS/OMX v4.3.4.0, DRP). It is made
+# from the SDK source package with prepare_codec_v2h_zip.sh and has the same layout as the RZ/G2L package above.
+REN_V2H_CODEC_LIB_PKG="RTK0EF0180F08000SJ-v8.00_codec"
+REN_V2H_CODEC_LIB_META_FEATURE="meta-rz-features_codec_v2h_v8.00"
+REN_V2H_SDK_PKG="RTK0EF0180F08000SJ_linux-src"
+
 SUFFIX_ZIP=".zip"
 SUFFIX_TAR=".tar.gz"
 
@@ -297,6 +303,12 @@ check_pkg_require(){
 		log_error "Cannot find ${REN_VEDIO_CODEC_LIB_PKG}${SUFFIX_ZIP} !"
 		echo "Please download 'RZ MPU Codec Library' from Renesas RZ/G2L Website (https://www.renesas.com/us/en/document/swo/rz-mpu-video-codec-library-evaluation-version-rzg2l-rtk0ef0045z15001zj-v110xxzip?r=1535641)"
 		check=3
+	fi
+	if [ ! -e "${TOP_DIR}/${REN_V2H_CODEC_LIB_PKG}${SUFFIX_ZIP}" ]; then
+		log_error "Cannot find ${REN_V2H_CODEC_LIB_PKG}${SUFFIX_ZIP} !"
+		echo "Please download 'RZ/V2H AI SDK v8.00 source package' (${REN_V2H_SDK_PKG}${SUFFIX_ZIP}) from the Renesas RZ/V2H AI SDK page, then create the codec package with:"
+		echo "    ./prepare_codec_v2h_zip.sh /path/to/${REN_V2H_SDK_PKG}${SUFFIX_ZIP} ${TOP_DIR}"
+		check=4
 	fi
 
 	[ ${check} -ne 0 ] && echo "Package check failed. Fix errors and copy dependencies here." && exit 1
@@ -661,6 +673,15 @@ unpack_codec() {
 	local zip_dir=${REN_VEDIO_CODEC_LIB_PKG}
 
 	local codec=${REN_VEDIO_CODEC_LIB_META_FEATURE}${SUFFIX_TAR}
+
+	extract_to_meta "${pkg_file}" "${zip_dir}/${codec}" "${RZ_TARGET_DIR}"
+	rm -fr ${zip_dir}
+
+	# RZ/V2H hardware codec: the SDK meta-rz-codecs is extracted next to the RZ/G2L one as
+	# meta-rz-codecs-v2h; patches/ and files_to_add/ of meta-rz-features then port it
+	pkg_file=${WORKSPACE}/${REN_V2H_CODEC_LIB_PKG}${SUFFIX_ZIP}
+	zip_dir=${REN_V2H_CODEC_LIB_PKG}
+	codec=${REN_V2H_CODEC_LIB_META_FEATURE}${SUFFIX_TAR}
 
 	extract_to_meta "${pkg_file}" "${zip_dir}/${codec}" "${RZ_TARGET_DIR}"
 	rm -fr ${zip_dir}
