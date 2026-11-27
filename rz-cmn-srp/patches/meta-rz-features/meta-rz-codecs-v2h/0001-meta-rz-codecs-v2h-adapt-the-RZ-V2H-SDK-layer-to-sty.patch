@@ -1,0 +1,529 @@
+From bd21053c71cf3400dfcfdea39d99ba59183a2411 Mon Sep 17 00:00:00 2001
+From: Quoc Trinh <quoc.trinh.fz@renesas.com>
+Date: Fri, 27 Nov 2026 13:35:39 +0700
+Subject: [PATCH 1/4] meta-rz-codecs-v2h: adapt the RZ/V2H SDK layer to styhead
+ and the rz-cmn machine
+
+The SDK layer targets scarthgap, linux-renesas 6.1 and the rzv2h-family / rzv2n-family machines.
+For the single rz-cmn machine:
+- layer.conf: own collection rz-codecs-v2h, styhead, depends on meta-renesas and the RZ/G2L / RZ/V2L
+  layer rz-codecs (the V2H layer builds on it), accept the gst-omx license flag, install the V2H packages
+- drop what does not apply: u-boot and linux-renesas 6.1 patches, the core-image bbappend (it installed
+  the DRP module in every image), gst-omx / plugins-base / plugins-bad 1.22.12 bbappends, the packagegroup
+  bbappends and the include files that selected the unprefixed package names
+- mask the recipe of the DRP kernel module of the SDK (BBMASK): the rz-cmn kernel has the DRP driver built in
+  (CONFIG_DRP=y), so the module is not used
+
+Signed-off-by: Quoc Trinh <quoc.trinh.fz@renesas.com>
+
+diff --git a/meta-rz-codecs-v2h/conf/layer.conf b/meta-rz-codecs-v2h/conf/layer.conf
+index f2d8d99..426cc8d 100644
+--- a/meta-rz-codecs-v2h/conf/layer.conf
++++ b/meta-rz-codecs-v2h/conf/layer.conf
+@@ -1,16 +1,38 @@
+-# We have a conf and classes directory, add to BBPATH
++# RZ/V2H hardware video codec (UVCS/OMX) layer for the rz-cmn machine.
++# Installs the V2H codec stack under /usr/lib/rz-codec/v2h and adapts the
++# existing RZ/G2L / RZ/V2L codec layer (meta-rz-codecs) so that both stacks can
++# live in one rootfs. A boot-time selector (rz-codec-select) activates the
++# stack that matches the SoC.
+ BBPATH .= ":${LAYERDIR}"
+ 
+-include ${LAYERDIR}/include/rz-plugins.inc
+-
+-# We have recipes-* directories, add to BBFILES
+-BBFILES += "${LAYERDIR}/recipes-*/*.bbappend \
+-            ${LAYERDIR}/recipes-*/*/*.bb \
++BBFILES += "${LAYERDIR}/recipes-*/*/*.bb \
+             ${LAYERDIR}/recipes-*/*/*.bbappend \
++            ${LAYERDIR}/recipes-*/*.bbappend \
+            "
+ 
+-BBFILE_COLLECTIONS += "meta-rz-codecs"
+-BBFILE_PATTERN_meta-rz-codecs := "^${LAYERDIR}/"
++BBFILE_COLLECTIONS += "rz-codecs-v2h"
++BBFILE_PATTERN_rz-codecs-v2h := "^${LAYERDIR}/"
++BBFILE_PRIORITY_rz-codecs-v2h = "7"
++
++LAYERDEPENDS_rz-codecs-v2h = "meta-renesas rz-codecs"
++LAYERSERIES_COMPAT_rz-codecs-v2h = "styhead"
++
++include ${LAYERDIR}/include/rz-codec-v2h.inc
++
++# The gst-omx fork carries LICENSE_FLAGS = "commercial" (like the RZ/G2L gst-omx). Accept it explicitly so
++# the layer does not depend on a blanket "commercial" entry in local.conf.
++LICENSE_FLAGS_ACCEPTED:append = " commercial_gstreamer1.0-omx-v2h"
++
++# The kernel module of the SDK (kernel-module-drp) is not used: the rz-cmn kernel builds the DRP driver in
++# (CONFIG_DRP=y, DRP driver 1.00 rel.3), and a module registering the same platform driver name (drp-rz)
++# is always refused with "Driver 'drp-rz' is already registered". Its recipe is masked.
++BBMASK += "${LAYERDIR}/recipes-kernel/kernel-module-drp/"
+ 
+-LAYERDEPENDS_meta-rz-codecs = "meta-rz-bsp"
+-LAYERSERIES_COMPAT_meta-rz-codecs = "scarthgap"
++IMAGE_INSTALL:append = " \
++    kernel-module-uvcs-drv-v2h \
++    drp-fw \
++    drp-lib \
++    codec-user-module-v2h \
++    gstreamer1.0-omx-v2h \
++    rz-codec-select \
++"
+diff --git a/meta-rz-codecs-v2h/include/codec_packages.inc b/meta-rz-codecs-v2h/include/codec_packages.inc
+deleted file mode 100644
+index 8e2bcff..0000000
+--- a/meta-rz-codecs-v2h/include/codec_packages.inc
++++ /dev/null
+@@ -1,4 +0,0 @@
+-# extend packages
+-IMAGE_INSTALL:append = " \
+-    drp-fw \
+-"
+diff --git a/meta-rz-codecs-v2h/include/omx-control.inc b/meta-rz-codecs-v2h/include/omx-control.inc
+deleted file mode 100644
+index 8848d31..0000000
+--- a/meta-rz-codecs-v2h/include/omx-control.inc
++++ /dev/null
+@@ -1,21 +0,0 @@
+-## Additional configuration in OMX module, include
+-# USE_H264D_OMX for OMX Media Component H264 OMX Library
+-USE_H264D_OMX = "${@bb.utils.contains('COMBINED_FEATURES', 'hwh264dec', '1', '', d)}"
+-
+-# USE_H264E_OMX for OMX Media Component H264 Encoder Library
+-USE_H264E_OMX = "${@bb.utils.contains('COMBINED_FEATURES', 'hwh264enc', '1', '', d)}"
+-
+-# USE_H265D_OMX for OMX Media Component H265 Decoder Library
+-USE_H265D_OMX = "${@bb.utils.contains('COMBINED_FEATURES', 'hwh265dec', '1', '', d)}"
+-
+-# USE_H265E_OMX for OMX Media Component H265 Encoder Library
+-USE_H265E_OMX = "${@bb.utils.contains('COMBINED_FEATURES', 'hwh265enc', '1', '', d)}"
+-
+-# USE_OMX_VIDEO_DEC for Video Decoder Common Libs
+-USE_VIDEO_DEC = "${@'1' if '1' in '${USE_H264D_OMX} ${USE_H265D_OMX}' else '0'}"
+-
+-# USE_OMX_VIDEO_DEC for Video Encoder Common Libs
+-USE_VIDEO_ENC = "${@'1' if '1' in '${USE_H264E_OMX} ${USE_H265E_OMX}' else '0'}"
+-
+-# USE_VIDEO_OMX for Enable/Disable OMX Video
+-USE_VIDEO_OMX = "${@'1' if '1' in '${USE_VIDEO_DEC} ${USE_VIDEO_ENC}' else '0'}"
+diff --git a/meta-rz-codecs-v2h/include/rz-plugins.inc b/meta-rz-codecs-v2h/include/rz-plugins.inc
+deleted file mode 100644
+index 9d3aa86..0000000
+--- a/meta-rz-codecs-v2h/include/rz-plugins.inc
++++ /dev/null
+@@ -1,17 +0,0 @@
+-DISTRO_FEATURES:append = " hwh264dec hwh264enc hwh265dec hwh265enc "
+-MACHINE_FEATURES:append = " hwh264dec hwh264enc hwh265dec hwh265enc "
+-
+-require omx-control.inc
+-
+-RENESAS_DATADIR ?= "/usr/local"
+-
+-LICENSE_FLAGS_ACCEPTED:append=" \
+-	${@bb.utils.contains("USE_VIDEO_OMX", "1", "commercial_gstreamer1.0-omx", "", d )} \
+-	${@bb.utils.contains("USE_VIDEO_OMX", "1", "commercial_libomxil", "", d )} \
+-"
+-
+-IMAGE_INSTALL:append = " \
+-	${@bb.utils.contains("USE_VIDEO_OMX", "1", " kernel-module-uvcs-drv ", "", d)} \
+-	${@bb.utils.contains("USE_VIDEO_OMX", "1", " codec-user-module ", "",d)} \
+-	${@bb.utils.contains("USE_VIDEO_OMX", "1", " codecinfo ", "",d)} \
+-"
+diff --git a/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001-Add-OpenCVA-and-Codec-for-V2N.patch b/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001-Add-OpenCVA-and-Codec-for-V2N.patch
+deleted file mode 100644
+index 65b290c..0000000
+--- a/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001-Add-OpenCVA-and-Codec-for-V2N.patch
++++ /dev/null
+@@ -1,52 +0,0 @@
+-From 5205e564c6bb0c5ea789b053d7a6669e156ffb56 Mon Sep 17 00:00:00 2001
+-From: trungvanle <trung.le.xk@renesas.com>
+-Date: Tue, 23 Dec 2025 09:58:34 +0700
+-Subject: [PATCH] Add OpenCVA and Codec for V2N
+-
+-Signed-off-by: trungvanle <trung.le.xk@renesas.com>
+----
+- include/configs/rzv2n-dev.h | 8 ++++++--
+- include/configs/rzv2n-evk.h | 8 ++++++--
+- 2 files changed, 12 insertions(+), 4 deletions(-)
+-
+-diff --git a/include/configs/rzv2n-dev.h b/include/configs/rzv2n-dev.h
+-index eb0fc8a2af..f9e4a90712 100644
+---- a/include/configs/rzv2n-dev.h
+-+++ b/include/configs/rzv2n-dev.h
+-@@ -61,8 +61,12 @@
+- 	"prodsdbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk2p2 \0" \
+- 	"prodemmcbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk0p2 \0" \
+- 	"bootimage=booti 0x48080000 - 0x48000000 \0" \
+--	"emmcload=ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g056n44-dev.dtb;run prodemmcbootargs \0" \
+--	"sd2load=ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g056n44-dev.dtb;run prodsdbootargs \0" \
+-+	"ocaaddr=0xA8000000 \0"     \
+-+	"ocabin=OpenCV_Bin.bin \0"  \
+-+	"codaddr=0xAFD00000 \0"     \
+-+	"codbin=Codec_Bin.bin \0"   \
+-+	"emmcload=ext4load mmc 0:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 0:2 ${codaddr} boot/${codbin}; ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g056n44-dev.dtb;run prodemmcbootargs \0" \
+-+	"sd2load=ext4load mmc 1:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 1:2 ${codaddr} boot/${codbin}; ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g056n44-dev.dtb;run prodsdbootargs \0" \
+- 	"bootcmd_check=if mmc dev 1; then run sd2load; else run emmcload; fi \0"
+- 
+- #define CONFIG_BOOTCOMMAND	"env default -a;run bootcmd_check;run bootimage"
+-diff --git a/include/configs/rzv2n-evk.h b/include/configs/rzv2n-evk.h
+-index 34c8c0d174..da68741fcb 100644
+---- a/include/configs/rzv2n-evk.h
+-+++ b/include/configs/rzv2n-evk.h
+-@@ -54,8 +54,12 @@
+- 	"prodsdbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk1p2 \0" \
+- 	"prodemmcbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk0p2 \0" \
+- 	"bootimage=booti 0x48080000 - 0x48000000 \0" \
+--	"emmcload=ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g056n48-rzv2n-evk.dtb;run prodemmcbootargs \0" \
+--	"sd1load=ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g056n48-rzv2n-evk.dtb;run prodsdbootargs \0" \
+-+	"ocaaddr=0xA8000000 \0"     \
+-+	"ocabin=OpenCV_Bin.bin \0"  \
+-+	"codaddr=0xAFD00000 \0"     \
+-+	"codbin=Codec_Bin.bin \0"   \
+-+	"emmcload=ext4load mmc 0:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 0:2 ${codaddr} boot/${codbin}; ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g056n48-rzv2n-evk.dtb;run prodemmcbootargs \0" \
+-+	"sd1load=ext4load mmc 1:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 1:2 ${codaddr} boot/${codbin}; ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g056n48-rzv2n-evk.dtb;run prodsdbootargs \0" \
+- 	"bootcmd_check=if mmc dev 1; then run sd1load; else run emmcload; fi \0"
+- 
+- #define CONFIG_BOOTCOMMAND	"env default -a;run bootcmd_check;run bootimage"
+--- 
+-2.25.1
+-
+diff --git a/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001_Add_OpenCVA_and_Codec.patch b/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001_Add_OpenCVA_and_Codec.patch
+deleted file mode 100644
+index e1226ef..0000000
+--- a/meta-rz-codecs-v2h/recipes-bsp/u-boot/files/0001_Add_OpenCVA_and_Codec.patch
++++ /dev/null
+@@ -1,64 +0,0 @@
+-From 538d66fdb4dd9e21562362dc39eee05610a1140e Mon Sep 17 00:00:00 2001
+-From: duytruong <duy.truong.yw@renesas.com>
+-Date: Fri, 26 Sep 2025 13:23:07 +0700
+-Subject: [PATCH] recipes-bsp: Add u-boot bbappend for RZ/V2H
+-
+-Add OpenCVA_Bin and Codec_Bin to u-boot (V2H).
+-
+-Signed-off-by: Duy Khuong Dao. Truong's avatarDuy Truong <duy.truong.yw@renesas.com>
+----
+- include/configs/rzv2h-dev.h | 24 ++++++++++++++++++------
+- 1 file changed, 18 insertions(+), 6 deletions(-)
+-
+-diff --git a/include/configs/rzv2h-dev.h b/include/configs/rzv2h-dev.h
+-index 534499430c..4de88a34f8 100644
+---- a/include/configs/rzv2h-dev.h
+-+++ b/include/configs/rzv2h-dev.h
+-@@ -54,8 +54,12 @@
+- 	"prodsdbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk2p2 \0" \
+- 	"prodemmcbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk0p2 \0" \
+- 	"bootimage=booti 0x48080000 - 0x48000000 \0" \
+--	"emmcload=ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h4-dev.dtb;run prodemmcbootargs \0" \
+--	"sd2load=ext4load mmc 2:2 0x48080000 boot/Image;ext4load mmc 2:2 0x48000000 boot/r9a09g057h4-dev.dtb;run prodsdbootargs \0" \
+-+	"ocaaddr=0xA8000000 \0"     \
+-+	"ocabin=OpenCV_Bin.bin \0"  \
+-+	"codaddr=0xAFD00000 \0"     \
+-+	"codbin=Codec_Bin.bin \0"   \
+-+	"emmcload=ext4load mmc 0:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 0:2 ${codaddr} boot/${codbin};ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h4-dev.dtb;run prodemmcbootargs \0" \
+-+	"sd2load=ext4load mmc 2:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 2:2 ${codaddr} boot/${codbin}; ext4load mmc 2:2 0x48080000 boot/Image;ext4load mmc 2:2 0x48000000 boot/r9a09g057h4-dev.dtb;run prodsdbootargs \0" \
+- 	"bootcmd_check=if mmc dev 2; then run sd2load; else run emmcload; fi \0"
+- #elif defined(CONFIG_TARGET_RZV2H_EVK_ALPHA)
+- #define CFG_EXTRA_ENV_SETTINGS	\
+-@@ -65,8 +69,12 @@
+- 	"prodemmcbootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk0p2 \0" \
+- 	"set_pmic=i2c dev 8; i2c mw 0x6a 0x22 0x0f; i2c mw 0x6a 0x24 0x00; i2c md 0x6a 0x00 0x30; i2c mw 0x12 0x8D 0x02; i2c md 0x12 0x20 0x80 \0" \
+- 	"bootimage=run set_pmic; booti 0x48080000 - 0x48000000 \0" \
+--	"emmcload=ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h4-evk-alpha.dtb;run prodemmcbootargs \0" \
+--	"sd1load=ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g057h4-evk-alpha.dtb;run prodsdbootargs \0" \
+-+	"ocaaddr=0xA8000000 \0"     \
+-+	"ocabin=OpenCV_Bin.bin \0"  \
+-+	"codaddr=0xAFD00000 \0"     \
+-+	"codbin=Codec_Bin.bin \0"   \
+-+	"emmcload=ext4load mmc 0:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 0:2 ${codaddr} boot/${codbin};ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h4-evk-alpha.dtb;run prodemmcbootargs \0" \
+-+	"sd1load=ext4load mmc 1:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 1:2 ${codaddr} boot/${codbin}; ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g057h4-evk-alpha.dtb;run prodsdbootargs \0" \
+- 	"bootcmd_check=if mmc dev 1; then run sd1load; else run emmcload; fi \0"
+- #else
+- #define CFG_EXTRA_ENV_SETTINGS       \
+-@@ -75,8 +83,12 @@
+- 	"prodsd0bootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk0p2 \0" \
+- 	"prodsd1bootargs=setenv bootargs rw rootwait earlycon root=/dev/mmcblk1p2 \0" \
+- 	"bootimage=booti 0x48080000 - 0x48000000 \0" \
+--	"sd0load=ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h44-rzv2h-evk.dtb;run prodsd0bootargs \0" \
+--	"sd1load=ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g057h44-rzv2h-evk.dtb;run prodsd1bootargs \0" \
+-+	"ocaaddr=0xA8000000 \0"     \
+-+	"ocabin=OpenCV_Bin.bin \0"  \
+-+	"codaddr=0xAFD00000 \0"     \
+-+	"codbin=Codec_Bin.bin \0"   \
+-+	"sd0load=ext4load mmc 0:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 0:2 ${codaddr} boot/${codbin};ext4load mmc 0:2 0x48080000 boot/Image;ext4load mmc 0:2 0x48000000 boot/r9a09g057h44-rzv2h-evk.dtb;run prodsd0bootargs \0" \
+-+	"sd1load=ext4load mmc 1:2 ${ocaaddr} boot/${ocabin}; ext4load mmc 1:2 ${codaddr} boot/${codbin}; ext4load mmc 1:2 0x48080000 boot/Image;ext4load mmc 1:2 0x48000000 boot/r9a09g057h44-rzv2h-evk.dtb;run prodsd1bootargs \0" \
+- 	"bootcmd_check=if mmc dev 1; then run sd1load; else run sd0load; fi \0"
+- #endif
+- 
+--- 
+-2.25.1
+-
+diff --git a/meta-rz-codecs-v2h/recipes-bsp/u-boot/u-boot_%.bbappend b/meta-rz-codecs-v2h/recipes-bsp/u-boot/u-boot_%.bbappend
+deleted file mode 100644
+index caeee71..0000000
+--- a/meta-rz-codecs-v2h/recipes-bsp/u-boot/u-boot_%.bbappend
++++ /dev/null
+@@ -1,8 +0,0 @@
+-FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+-
+-SRC_URI:append:rzv2n-family = " \
+-	file://0001-Add-OpenCVA-and-Codec-for-V2N.patch \
+-"
+-SRC_URI:append:rzv2h-family = " \
+-        file://0001_Add_OpenCVA_and_Codec.patch \
+-"
+diff --git a/meta-rz-codecs-v2h/recipes-core/images/core-image-%.bbappend b/meta-rz-codecs-v2h/recipes-core/images/core-image-%.bbappend
+deleted file mode 100644
+index ec1f3cc..0000000
+--- a/meta-rz-codecs-v2h/recipes-core/images/core-image-%.bbappend
++++ /dev/null
+@@ -1,9 +0,0 @@
+-require include/codec_packages.inc
+-
+-IMAGE_INSTALL:append = " \
+-    kernel-module-drp \
+-"
+-
+-TOOLCHAIN_TARGET_TASK:append = " \
+-    kernel-module-drp-dev \
+-"
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2H.patch b/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2H.patch
+deleted file mode 100644
+index 420166f..0000000
+--- a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2H.patch
++++ /dev/null
+@@ -1,49 +0,0 @@
+-diff --git b/arch/arm64/boot/dts/renesas/r9a09g057-drp.dtsi b/arch/arm64/boot/dts/renesas/r9a09g057-drp.dtsi
+-new file mode 100644
+-index 0000000..cc940ef
+---- /dev/null
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g057-drp.dtsi
+-@@ -0,0 +1,12 @@
+-+/ {
+-+	soc: soc {
+-+		drp1: drp1@18000000 {
+-+			compatible = "renesas,rzv2h-drp";
+-+			reg = <0 0x18000000 0 0x1000000>;
+-+			interrupts = <GIC_SPI 912 IRQ_TYPE_LEVEL_HIGH>,
+-+				<GIC_SPI 913 IRQ_TYPE_LEVEL_HIGH>;
+-+			resets = <&cpg 0xfc>;
+-+			status = "disabled";
+-+		};
+-+	};
+-+};
+-diff --git a/arch/arm64/boot/dts/renesas/r9a09g057.dtsi b/arch/arm64/boot/dts/renesas/r9a09g057.dtsi
+-index 2435397..92fc8d0 100644
+---- a/arch/arm64/boot/dts/renesas/r9a09g057.dtsi
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g057.dtsi
+-@@ -3607,3 +3607,5 @@
+- 		interrupt-names = "sec-phys", "phys", "virt", "hyp-phys", "hyp-virt";
+- 	};
+- };
+-+
+-+#include "r9a09g057-drp.dtsi"
+-diff --git b/arch/arm64/boot/dts/renesas/rzv2h-evk-common-drp.dtsi b/arch/arm64/boot/dts/renesas/rzv2h-evk-common-drp.dtsi
+-new file mode 100644
+-index 0000000..e08b420
+---- /dev/null
+-+++ b/arch/arm64/boot/dts/renesas/rzv2h-evk-common-drp.dtsi
+-@@ -0,0 +1,5 @@
+-+&drp1 {
+-+	memory-region = <&drp_codec>;
+-+	memory-oca-region = <&opencva_reserved>;
+-+	status = "okay";
+-+};
+-diff --git a/arch/arm64/boot/dts/renesas/rzv2h-evk-common.dtsi b/arch/arm64/boot/dts/renesas/rzv2h-evk-common.dtsi
+-index f36d670..3e5778d 100644
+---- a/arch/arm64/boot/dts/renesas/rzv2h-evk-common.dtsi
+-+++ b/arch/arm64/boot/dts/renesas/rzv2h-evk-common.dtsi
+-@@ -1415,3 +1415,5 @@
+- 	status = "okay";
+- };
+- #endif
+-+
+-+#include "rzv2h-evk-common-drp.dtsi"
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2N.patch b/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2N.patch
+deleted file mode 100644
+index 028c8d9..0000000
+--- a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0001-add-drp-property-to-devicetree-RZV2N.patch
++++ /dev/null
+@@ -1,51 +0,0 @@
+-diff --git b/arch/arm64/boot/dts/renesas/r9a09g056-drp.dtsi b/arch/arm64/boot/dts/renesas/r9a09g056-drp.dtsi
+-new file mode 100644
+-index 0000000..3794140
+---- /dev/null
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g056-drp.dtsi
+-@@ -0,0 +1,13 @@
+-+/ {
+-+	soc: soc {
+-+		drp1: drp1@17000000 {
+-+			compatible = "renesas,rzv2n-drp";
+-+			reg =  <0 0x17000000 0 0x1000000>,
+-+				<0 0x16800000 0 0x400000>;
+-+			interrupts = <GIC_SPI 914 IRQ_TYPE_LEVEL_HIGH>,
+-+				<GIC_SPI 915 IRQ_TYPE_LEVEL_HIGH>;
+-+			resets = <&cpg 0xfd>;
+-+			status = "disabled";
+-+		};
+-+	};
+-+};
+-diff --git a/arch/arm64/boot/dts/renesas/r9a09g056.dtsi b/arch/arm64/boot/dts/renesas/r9a09g056.dtsi
+-index 8b7fce0..e829519 100644
+---- a/arch/arm64/boot/dts/renesas/r9a09g056.dtsi
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g056.dtsi
+-@@ -3386,3 +3386,5 @@
+- 		interrupt-names = "sec-phys", "phys", "virt", "hyp-phys", "hyp-virt";
+- 	};
+- };
+-+
+-+#include "r9a09g056-drp.dtsi"
+-diff --git b/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk-drp.dtsi b/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk-drp.dtsi
+-new file mode 100644
+-index 0000000..adf2b52
+---- /dev/null
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk-drp.dtsi
+-@@ -0,0 +1,6 @@
+-+&drp1 {
+-+	memory-region = <&drp_codec>;
+-+	memory-oca-region = <&opencva_reserved>;
+-+	memory-shared-for-drpai-ext-cont = <&shared_drp_reserved>;
+-+	status = "okay";
+-+};
+-diff --git a/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk.dts b/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk.dts
+-index eefca70..295dfa8 100644
+---- a/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk.dts
+-+++ b/arch/arm64/boot/dts/renesas/r9a09g056n48-rzv2n-evk.dts
+-@@ -1505,3 +1505,5 @@
+- 	status = "okay";
+- };
+- #endif
+-+
+-+#include "r9a09g056n48-rzv2n-evk-drp.dtsi"
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0002-clk-renesas-r9a09g057-cpg-init-DRP-reset-RZV2H.patch b/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0002-clk-renesas-r9a09g057-cpg-init-DRP-reset-RZV2H.patch
+deleted file mode 100644
+index 49f2745..0000000
+--- a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas/0002-clk-renesas-r9a09g057-cpg-init-DRP-reset-RZV2H.patch
++++ /dev/null
+@@ -1,25 +0,0 @@
+-From e0dbf2fbb10297f7485cec6df914b84898af2d57 Mon Sep 17 00:00:00 2001
+-From: Tai Huynh <tai.huynh.cp@renesas.com>
+-Date: Fri, 19 Sep 2025 15:10:23 +0700
+-Subject: [PATCH] clk: renesas: r9a09g057-cpg: init DRP reset
+-
+-Signed-off-by: Tai Huynh <tai.huynh.cp@renesas.com>
+----
+- drivers/clk/renesas/r9a09g057-cpg.c | 1 +
+- 1 file changed, 1 insertion(+)
+-
+-diff --git a/drivers/clk/renesas/r9a09g057-cpg.c b/drivers/clk/renesas/r9a09g057-cpg.c
+-index 5da1b627c1966..3786670ffb3fe 100644
+---- a/drivers/clk/renesas/r9a09g057-cpg.c
+-+++ b/drivers/clk/renesas/r9a09g057-cpg.c
+-@@ -923,6 +923,7 @@ static const struct rzv2h_reset r9a09g057_resets[] __initconst = {
+- 	DEF_RST(15, 6, 7, 7),		/* ADC_ADRST_N */
+- 	DEF_RST(15, 7, 7, 8),		/* TSU0_PRESETN */
+- 	DEF_RST(15, 8, 7, 9),		/* TSU1_PRESETN */
+-+	DEF_RST(15, 12, 7, 13),		/* DRP0_ARESETN */
+- };
+- 
+- const struct rzv2h_cpg_info r9a09g057_cpg_info __initconst = {
+--- 
+-2.34.1
+-
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas_6.1.bbappend b/meta-rz-codecs-v2h/recipes-kernel/linux-renesas_6.1.bbappend
+deleted file mode 100644
+index aebcd06..0000000
+--- a/meta-rz-codecs-v2h/recipes-kernel/linux-renesas_6.1.bbappend
++++ /dev/null
+@@ -1,15 +0,0 @@
+-#
+-# Copyright (C) 2024 RenesasElectronics, Co, Ltd.
+-#
+-DESCRIPTION = "RZ/V2N and RZ/V2H DRP Driver"
+-
+-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}/:"
+-
+-SRC_URI:append:rzv2n-family = " \
+-    file://0001-add-drp-property-to-devicetree-RZV2N.patch \
+-"
+-
+-SRC_URI:append:rzv2h-family = " \
+-    file://0001-add-drp-property-to-devicetree-RZV2H.patch \
+-    file://0002-clk-renesas-r9a09g057-cpg-init-DRP-reset-RZV2H.patch \
+-"
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx_1.22.12.bbappend b/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx_1.22.12.bbappend
+deleted file mode 100644
+index 1ae63cd..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx_1.22.12.bbappend
++++ /dev/null
+@@ -1,30 +0,0 @@
+-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}/:"
+-
+-SRC_URI:remove = "https://gstreamer.freedesktop.org/src/gst-omx/gst-omx-${PV}.tar.xz"
+-
+-SRC_URI:append = " \
+-    git://github.com/renesas-rz/gst-omx.git;branch=RZ/1.22.12;protocol=https \
+-"
+-
+-DEPENDS += "codec-user-module mmngrbuf-user-module"
+-
+-SRCREV = "cf5768a78d2043ea58c382983eae97f196c1b048"
+-
+-LIC_FILES_CHKSUM = " \
+-    file://COPYING;md5=4fbd65380cdd255951079008b364516c \
+-    file://omx/gstomx.h;beginline=1;endline=22;md5=4b2e62aace379166f9181a8571a14882 \
+-"
+-
+-S = "${WORKDIR}/git"
+-
+-GSTREAMER_1_0_OMX_TARGET = "rz"
+-GSTREAMER_1_0_OMX_CORE_NAME = "${libdir}/libomxr_core.so"
+-EXTRA_OEMESON:append = " \
+-    -Dheader_path=${STAGING_DIR_TARGET}/usr/local/include \
+-    -Dwith_lossy_compress=false \
+-    -Dtarget_board='rzv2h' \
+-"
+-
+-RDEPENDS:${PN}:append = " codec-user-module mmngrbuf-user-module"
+-RDEPENDS:${PN}:remove = "libomxil"
+-
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-bad_1.22.12.bbappend b/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-bad_1.22.12.bbappend
+deleted file mode 100644
+index 4606425..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-bad_1.22.12.bbappend
++++ /dev/null
+@@ -1 +0,0 @@
+-SRCREV = "87016cd5868939f82e4b504030917aafcc6a3614"
+\ No newline at end of file
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-base_1.22.12.bbappend b/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-base_1.22.12.bbappend
+deleted file mode 100644
+index 1ce9548..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-plugins-base_1.22.12.bbappend
++++ /dev/null
+@@ -1,3 +0,0 @@
+-do_install:append() {
+-    sed -i "s/videoconvert/vspmfilter/g" ${D}/etc/gstpbfilter.conf
+-}
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-gstreamer1.0-plugins.bbappend b/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-gstreamer1.0-plugins.bbappend
+deleted file mode 100644
+index 0e714b4..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-gstreamer1.0-plugins.bbappend
++++ /dev/null
+@@ -1,6 +0,0 @@
+-DEPENDS += "${@bb.utils.contains("USE_VIDEO_OMX", "1", "gstreamer1.0-omx", "", d)}"
+-
+-RDEPENDS:packagegroup-gstreamer1.0-plugins += " \
+-    ${@bb.utils.contains("USE_VIDEO_OMX", "1", "gstreamer1.0-omx", "", d)} \
+-"
+-
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-multimedia-kernel.bbappend b/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-multimedia-kernel.bbappend
+deleted file mode 100644
+index 235c7fb..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/packagegroups/packagegroup-multimedia-kernel.bbappend
++++ /dev/null
+@@ -1,3 +0,0 @@
+-RDEPENDS:packagegroup-multimedia-kernel-modules:append = " \
+-    ${@oe.utils.conditional("USE_VIDEO_OMX", "1", "kernel-module-uvcs-drv", "", d )} \
+-"
+-- 
+2.43.0
+

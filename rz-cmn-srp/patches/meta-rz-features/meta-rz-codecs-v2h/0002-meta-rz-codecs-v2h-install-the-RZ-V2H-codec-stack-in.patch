@@ -1,0 +1,665 @@
+From 5e9698dc0f500bebaa81bc2c515c0bba2d0700f1 Mon Sep 17 00:00:00 2001
+From: Quoc Trinh <quoc.trinh.fz@renesas.com>
+Date: Fri, 27 Nov 2026 13:35:58 +0700
+Subject: [PATCH 2/4] meta-rz-codecs-v2h: install the RZ/V2H codec stack in its
+ own prefix
+
+The OMX codec libraries, the DRP library and firmware and the uvcs module keep the files of the SDK
+package unchanged but are installed under /usr/lib/rz-codec/v2h and /etc/rz-codec/v2h, because their
+SONAMEs, the baked /etc/omxr path, the uvcs_drv module name and the gst-omx plugin name collide with the
+RZ/G2L / RZ/V2L stack.
+
+- kernel-module-uvcs-drv -> kernel-module-uvcs-drv-v2h: module built as uvcs_drv_v2h, no autoload,
+  no Module.symvers exported to the shared kernel build tree
+- codec-user-module -> codec-user-module-v2h: libraries of the codec package installed unchanged in the V2H prefix
+- drp-fw, drp-lib: installed in the V2H prefix, DRP library exposed by the selector on RZ/V2H only
+- gstreamer1.0-omx-v2h: standalone recipe for the Renesas gst-omx fork RZ/1.22.12 (the SDK used a bbappend
+  of the upstream 1.22.12 recipe, which styhead (1.24) does not have)
+- codecinfo: depend on codec-user-module-v2h
+
+Signed-off-by: Quoc Trinh <quoc.trinh.fz@renesas.com>
+
+diff --git a/meta-rz-codecs-v2h/include/rz-codec-v2h.inc b/meta-rz-codecs-v2h/include/rz-codec-v2h.inc
+new file mode 100644
+index 0000000..ec1e1ca
+--- /dev/null
++++ b/meta-rz-codecs-v2h/include/rz-codec-v2h.inc
+@@ -0,0 +1,10 @@
++# Common locations for the RZ/V2H codec payload (isolated from RZ/G2L, RZ/V2L).
++RZ_CODEC_ROOT_LIBDIR = "${libdir}/rz-codec"
++RZ_CODEC_ROOT_ETCDIR = "${sysconfdir}/rz-codec"
++
++RZ_CODEC_V2H_LIBDIR = "${RZ_CODEC_ROOT_LIBDIR}/v2h"
++RZ_CODEC_V2H_ETCDIR = "${RZ_CODEC_ROOT_ETCDIR}/v2h"
++RZ_CODEC_V2H_INCDIR = "${includedir}/rz-codec/v2h"
++
++RZ_CODEC_G2L_LIBDIR = "${RZ_CODEC_ROOT_LIBDIR}/g2l"
++RZ_CODEC_G2L_ETCDIR = "${RZ_CODEC_ROOT_ETCDIR}/g2l"
+diff --git a/meta-rz-codecs-v2h/recipes-drp/drp-fw/drp-fw_1.0.0.bb b/meta-rz-codecs-v2h/recipes-drp/drp-fw/drp-fw_1.0.0.bb
+index fc7fbd1..2f8480e 100644
+--- a/meta-rz-codecs-v2h/recipes-drp/drp-fw/drp-fw_1.0.0.bb
++++ b/meta-rz-codecs-v2h/recipes-drp/drp-fw/drp-fw_1.0.0.bb
+@@ -1,27 +1,18 @@
+-#
+-# This recipe adds Codec_Bin.bin to root/boot.
+-#
+-
+-DESCRIPTION = "Recipe for DRP firmware"
+-SECTION = "libs"
+-DEPENDS = ""
++SUMMARY = "DRP codec firmware for RZ/V2H"
++DESCRIPTION = "Codec_Bin.bin, loaded by the DRP hardware. Proprietary (CLOSED). \
++How the firmware reaches the DRP on rz-cmn (U-Boot load address, reserved region) is still open."
+ LICENSE = "CLOSED"
+ 
+-COMPATIBLE_MACHINE = "(rzv2h-family|rzv2n-family)"
+-
+-CODEC_BIN = "Codec_Bin.bin"
+-
+-SRC_URI = " \
+-	file://${CODEC_BIN} \
+-    "
++PV = "1.0.0"
++SRC_URI = "file://Codec_Bin.bin"
++S = "${UNPACKDIR}"
+ 
+ INSTALL_DIRECTORY ?= "/boot"
+ 
+ do_install() {
+-    install -d ${D}/${INSTALL_DIRECTORY}/
+-    install -m 0755 ${WORKDIR}/${CODEC_BIN} ${D}/${INSTALL_DIRECTORY}/${CODEC_BIN}
++    install -d ${D}${INSTALL_DIRECTORY}
++    install -m 0644 ${S}/Codec_Bin.bin ${D}${INSTALL_DIRECTORY}/Codec_Bin.bin
+ }
+ 
+-FILES:${PN} = " \
+-    ${INSTALL_DIRECTORY}/* \
+-"
++FILES:${PN} = "${INSTALL_DIRECTORY}/Codec_Bin.bin"
++INSANE_SKIP:${PN} = "arch"
+diff --git a/meta-rz-codecs-v2h/recipes-drp/drp-lib/drp-lib.bb b/meta-rz-codecs-v2h/recipes-drp/drp-lib/drp-lib.bb
+index 9c759cd..3dcbfe3 100644
+--- a/meta-rz-codecs-v2h/recipes-drp/drp-lib/drp-lib.bb
++++ b/meta-rz-codecs-v2h/recipes-drp/drp-lib/drp-lib.bb
+@@ -1,36 +1,28 @@
+-#
+-# This recipe adds a shared library and a header file of DRP library to RZ/V environment.
+-#
+-
+-SUMMARY = "DRP library"
++SUMMARY = "DRP userspace library for RZ/V2H"
++DESCRIPTION = "libdrp_api.so (proprietary, CLOSED) loaded by the RZ/V2H video decoder libraries. \
++Installed in the V2H codec prefix; rz-codec-select exposes it in /usr/lib on RZ/V2H only."
+ LICENSE = "CLOSED"
++require include/rz-codec-v2h.inc
+ 
+-COMPATIBLE_MACHINE = "(rzv2h-family|rzv2n-family)"
+-
+-RDEPENDS:${PN} = " drp-fw "
+-
+-# SRC file name
++PV = "1.0"
+ SRC_URI = " \
+-	file://libdrp_api.so \
+-	file://drp_api.h \
++    file://libdrp_api.so \
++    file://drp_api.h \
+ "
++S = "${UNPACKDIR}"
+ 
+-S = "${WORKDIR}"
++RDEPENDS:${PN} = "drp-fw"
+ 
+ do_install() {
+-    install -d ${D}/${libdir}
+-    install -d ${D}/${includedir}
+-    install -m 755 ${S}/libdrp_api.so ${D}/${libdir}
+-    install -m 644 ${S}/drp_api.h ${D}/${includedir}
++    install -d ${D}${RZ_CODEC_V2H_LIBDIR}
++    install -m 0755 ${S}/libdrp_api.so ${D}${RZ_CODEC_V2H_LIBDIR}/libdrp_api.so
++    install -d ${D}${RZ_CODEC_V2H_INCDIR}
++    install -m 0644 ${S}/drp_api.h ${D}${RZ_CODEC_V2H_INCDIR}/drp_api.h
+ }
+ 
+-FILES:${PN} += " \
+-    ${libdir}/libdrp_api.so \
+-    "
+-
+-FILES:${PN}-dev = " \
+-    ${includedir}/drp_api.h \
+-"
++FILES:${PN} = "${RZ_CODEC_V2H_LIBDIR}/libdrp_api.so"
++FILES:${PN}-dev = "${RZ_CODEC_V2H_INCDIR}/drp_api.h"
+ 
+-# Skip debug split and strip of do_package()
++INSANE_SKIP:${PN} = "already-stripped dev-so ldflags textrel"
+ INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
++INHIBIT_PACKAGE_STRIP = "1"
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv-v2h_4.3.4.0.bb b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv-v2h_4.3.4.0.bb
+new file mode 100644
+index 0000000..7c4fa3f
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv-v2h_4.3.4.0.bb
+@@ -0,0 +1,72 @@
++SUMMARY = "UVCS kernel module for RZ/V2H (uvcs_drv_v2h)"
++DESCRIPTION = "Renesas UVCS video codec kernel module v4.3.4.0 from the RZ/V2H AI SDK. \
++Built as uvcs_drv_v2h so it never collides with the RZ/G2L / RZ/V2L uvcs_drv module; \
++it is loaded only on RZ/V2H by rz-codec-select."
++LICENSE = "GPL-2.0-only & MIT"
++LIC_FILES_CHKSUM = " \
++    file://include/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
++    file://src/lkm/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
++    file://src/core/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
++    file://src/cmn/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
++    file://include/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
++    file://src/lkm/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
++    file://src/core/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
++    file://src/cmn/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
++"
++
++inherit module
++
++PV = "4.3.4.0"
++PR = "r0"
++
++SRC_URI = " \
++    file://uvcs_kernel_package_v${PV}.tar.bz2 \
++    file://0001-uvcs-v4.3.4.0-support-Linux-6.18-kernel-APIs.patch \
++"
++
++S = "${WORKDIR}/uvcs_kernel_package"
++B = "${S}/src/makefile"
++
++EXTRA_OEMAKE = "KERNELDIR=${STAGING_KERNEL_BUILDDIR}"
++EXTRA_OEMAKE += "CROSS_COMPILE=${TARGET_PREFIX}"
++EXTRA_OEMAKE += "KCFLAGS='-ffile-prefix-map=${STAGING_KERNEL_DIR}=/usr/src/kernel'"
++
++do_fetch[file-checksums] = ""
++
++do_compile:prepend() {
++    export UVCS_SRC="${S}/src"
++    export UVCS_INC="${S}"
++    export VCP4_SRC="${S}/src"
++    # Unique module identity: uvcs_drv -> uvcs_drv_v2h (the RZ/G2L module keeps uvcs_drv)
++    sed -i 's/uvcs_drv/uvcs_drv_v2h/g' ${B}/Makefile
++}
++
++# Build the kernel module without the kernel-version suffix in the package name
++KERNEL_MODULE_PACKAGE_SUFFIX = ""
++
++do_install() {
++    install -d ${D}${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
++    install -m 0644 ${B}/uvcs_drv_v2h.ko ${D}${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
++
++    # Headers go to a V2H-only directory. No Module.symvers is exported to the
++    # shared kernel build tree (it would collide with the RZ/G2L recipe).
++    install -d ${D}${includedir}/rz-codec/v2h
++    install -m 0644 ${S}/include/uvcs_ioctl.h ${D}${includedir}/rz-codec/v2h/
++}
++
++PACKAGES = " \
++    ${PN} \
++    ${PN}-dev \
++    ${PN}-dbg \
++"
++
++FILES:${PN} = " \
++    ${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/uvcs_drv_v2h.ko \
++"
++FILES:${PN}-dev = "${includedir}/rz-codec/v2h/uvcs_ioctl.h"
++
++# ip_option for RZ/V2H. No KERNEL_MODULE_AUTOLOAD: rz-codec-select loads it on RZ/V2H only.
++KERNEL_MODULE_PROBECONF = "uvcs_drv_v2h"
++module_conf_uvcs_drv_v2h = "options uvcs_drv_v2h ip_option=0x3000A"
++
++INSANE_SKIP:${PN}-dbg = "buildpaths"
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv.bb b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv.bb
+deleted file mode 100644
+index 8b0a427..0000000
+--- a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv.bb
++++ /dev/null
+@@ -1,93 +0,0 @@
+-DESCRIPTION = "Kernel module of UVCS"
+-LICENSE = "GPL-2.0-only & MIT"
+-LIC_FILES_CHKSUM = " \
+-    file://include/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
+-    file://src/lkm/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
+-    file://src/core/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
+-    file://src/cmn/GPL-COPYING;md5=b234ee4d69f5fce4486a80fdaf4a4263 \
+-    file://include/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
+-    file://src/lkm/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
+-    file://src/core/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
+-    file://src/cmn/MIT-COPYING;md5=fea016ce2bdf2ec10080f69e9381d378 \
+-"
+-inherit module
+-require include/rz-plugins.inc
+-PR = "r0"
+-
+-COMPATIBLE_MACHINE = "(rzv2h-family|rzv2n-family)"
+-SRC_URI = "${@oe.utils.conditional('USE_VIDEO_OMX', '1', 'file://uvcs_kernel_package_v4.3.4.0.tar.bz2', '', d)}"
+-
+-S = "${WORKDIR}/uvcs_kernel_package"
+-
+-EXTRA_OEMAKE = "KERNELDIR=${STAGING_KERNEL_BUILDDIR}"
+-EXTRA_OEMAKE += "CROSS_COMPILE=${CROSS_COMPILE}"
+-
+-B="${S}/src/makefile"
+-
+-includedir = "${RENESAS_DATADIR}/include"
+-
+-do_fetch[file-checksums] = ""
+-
+-do_compile:prepend() {
+-    export UVCS_SRC="${S}/src"
+-    export UVCS_INC="${S}"
+-    export VCP4_SRC="${S}/src"
+-}
+-
+-# Build UVCS kernel module without suffix
+-KERNEL_MODULE_PACKAGE_SUFFIX = ""
+-
+-do_install() {
+-    # Create destination directory
+-    install -d ${D}/${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
+-    install -d ${D}/${includedir}/
+-
+-    # Install kernel module
+-    install -m 644 ${B}/uvcs_drv.ko ${D}/${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
+-
+-    # Install module symbol file
+-    install -m 644 ${B}/Module.symvers ${STAGING_KERNEL_BUILDDIR}/UVCS.symvers
+-
+-    # Install shared header file
+-    install -m 644 ${S}/include/uvcs_ioctl.h ${D}/${includedir}/
+-    install -m 644 ${S}/include/uvcs_cmn.h ${D}/${includedir}/
+-    install -m 644 ${S}/include/uvcs_types.h ${D}/${includedir}/
+-    install -m 644 ${S}/include/mcvx_api.h ${D}/${includedir}/
+-    install -m 644 ${S}/include/mcvx_types.h ${D}/${includedir}/
+-    install -m 644 ${S}/src/cmn/uvcs_cmn_internal.h ${D}/${includedir}/
+-    install -m 644 ${S}/src/core/mcvx_arch_belz.h ${D}/${includedir}/
+-    install -m 644 ${S}/src/core/mcvx_arch_fcpc.h ${D}/${includedir}/
+-    install -m 644 ${S}/src/core/mcvx_inner.h ${D}/${includedir}/
+-    install -m 644 ${S}/src/core/mcvx_register.h ${D}/${includedir}/
+-}
+-
+-# Clean up the module symbol file
+-CLEANFUNCS = "module_clean_symbol"
+-
+-module_clean_symbol() {
+-    rm -f ${STAGING_KERNEL_BUILDDIR}/UVCS.symvers
+-}
+-
+-PACKAGES = " \
+-    ${PN} \
+-    ${PN}-dev \
+-    ${PN}-dbg \
+-"
+-
+-FILES:${PN}-dev = " \
+-    ${includedir}/uvcs_ioctl.h \
+-    ${includedir}/uvcs_cmn.h \
+-    ${includedir}/uvcs_cmn_internal.h \
+-    ${includedir}/uvcs_types.h \
+-    ${includedir}/mcvx_api.h \
+-    ${includedir}/mcvx_types.h \
+-    ${includedir}/mcvx_arch_belz.h \
+-    ${includedir}/mcvx_arch_fcpc.h \
+-    ${includedir}/mcvx_inner.h \
+-    ${includedir}/mcvx_register.h \
+-"
+-
+-KERNEL_MODULE_AUTOLOAD = "uvcs_drv"
+-KERNEL_MODULE_PROBECONF = "uvcs_drv"
+-module_conf_uvcs_drv = "options uvcs_drv ip_option=0x3000A"
+-
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-package.inc b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-package.inc
+deleted file mode 100644
+index 3c05242..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-package.inc
++++ /dev/null
+@@ -1,129 +0,0 @@
+-PV="4.3.4.0"
+-PR="r0"
+-
+-FULL_VER = "${@'.'.join(d.getVar('PV').split('.')[1:])}"
+-MAJOR_VER = "${@d.getVar('PV').split('.')[1]}"
+-
+-COMPATIBLE_MACHINE = "(rzv2h-family|rzv2n-family)"
+-
+-OMX_PKG_TAR = "codec_pkg_product_v${PV}.tar.gz"
+-OMX_PKG = "codec_pkg_product_v${PV}"
+-
+-RDEPENDS:${PN} = " drp-lib "
+-
+-SRC_URI = " \
+-    file://${OMX_PKG_TAR} \
+-    file://OMXR_VideoExt.h \
+-    file://OMXR_IndexExt.h \
+-"
+-
+-# SRC directory name
+-OMX_COMMON_SRC = '${@oe.utils.conditional("USE_VIDEO_OMX", "1", "omx_common", "", d )}'
+-OMX_VIDEO_DEC_COMMON_SRC = '${@oe.utils.conditional("USE_VIDEO_DEC", "1", "video_dec_common", "", d )}'
+-OMX_VIDEO_ENC_COMMON_SRC = '${@oe.utils.conditional("USE_VIDEO_ENC", "1", "video_enc_common", "", d )}'
+-OMX_H264_DEC_SRC = '${@oe.utils.conditional("USE_H264D_OMX", "1", "h264_decoder", "", d )}'
+-OMX_H264_ENC_SRC = '${@oe.utils.conditional("USE_H264E_OMX", "1", "h264_encoder", "", d )}'
+-OMX_H265_DEC_SRC = '${@oe.utils.conditional("USE_H265D_OMX", "1", "h265_decoder", "", d )}'
+-OMX_H265_ENC_SRC = '${@oe.utils.conditional("USE_H265E_OMX", "1", "h265_encoder", "", d )}'
+-
+-OMX_VIDEO_SRC_LIST = " \
+-    ${OMX_COMMON_SRC} \
+-    ${OMX_VIDEO_DEC_COMMON_SRC} \
+-    ${OMX_VIDEO_ENC_COMMON_SRC} \
+-    ${OMX_H264_DEC_SRC} \
+-    ${OMX_H264_ENC_SRC} \
+-    ${OMX_H265_DEC_SRC} \
+-    ${OMX_H265_ENC_SRC} \
+-"
+-S = "${WORKDIR}/${OMX_PKG}"
+-
+-do_install_omx_video() {
+-    cd ${S}
+-    for omxmc in ${OMX_VIDEO_SRC_LIST}
+-    do
+-        install -m 755 ${S}/${omxmc}/lib/lib*.so.* ${D}/${libdir}
+-        install -m 644 ${S}/${omxmc}/include/*.h ${D}/${includedir}
+-        install -m 644 ${S}/${omxmc}/config/*.txt ${D}/${sysconfdir}/omxr
+-    done
+-
+-    cd ${D}
+-    install -d ${D}/${includedir}
+-    install -m 644 ${WORKDIR}/OMXR_VideoExt.h ${D}/${includedir}
+-    install -m 644 ${WORKDIR}/OMXR_IndexExt.h ${D}/${includedir}
+-
+-    cd ${D}/${libdir}
+-    if [ "${USE_VIDEO_OMX}" = "1" ] ; then
+-        ln -s libomxr_core.so.${FULL_VER} libomxr_core.so.${MAJOR_VER}
+-        ln -s libomxr_core.so.${MAJOR_VER} libomxr_core.so
+-
+-        ln -s libomxr_mc_cmn.so.${FULL_VER} libomxr_mc_cmn.so.${MAJOR_VER}
+-        ln -s libomxr_mc_cmn.so.${MAJOR_VER} libomxr_mc_cmn.so
+-
+-        ln -s libomxr_uvcs_udf.so.${FULL_VER} libomxr_uvcs_udf.so.${MAJOR_VER}
+-        ln -s libomxr_uvcs_udf.so.${MAJOR_VER} libomxr_uvcs_udf.so
+-
+-        ln -s libomxr_utility.so.${FULL_VER} libomxr_utility.so.${MAJOR_VER}
+-        ln -s libomxr_utility.so.${MAJOR_VER} libomxr_utility.so
+-
+-        ln -s libomxr_mc_vcmn.so.${FULL_VER} libomxr_mc_vcmn.so.${MAJOR_VER}
+-        ln -s libomxr_mc_vcmn.so.${MAJOR_VER} libomxr_mc_vcmn.so
+-    fi
+-
+-    if [ "${USE_VIDEO_DEC}" = "1" ] ; then
+-        ln -s libomxr_mc_vdcmn.so.${FULL_VER} libomxr_mc_vdcmn.so.${MAJOR_VER}
+-        ln -s libomxr_mc_vdcmn.so.${MAJOR_VER} libomxr_mc_vdcmn.so
+-
+-        ln -s libomxr_videoconverter.so.${FULL_VER} libomxr_videoconverter.so.${MAJOR_VER}
+-        ln -s libomxr_videoconverter.so.${MAJOR_VER} libomxr_videoconverter.so
+-
+-        ln -s libomxr_cnvpisu.so.${FULL_VER} libomxr_cnvpisu.so.${MAJOR_VER}
+-        ln -s libomxr_cnvpisu.so.${MAJOR_VER} libomxr_cnvpisu.so
+-
+-        ln -s libomxr_cnvosdep.so.${FULL_VER} libomxr_cnvosdep.so.${MAJOR_VER}
+-        ln -s libomxr_cnvosdep.so.${MAJOR_VER} libomxr_cnvosdep.so
+-
+-        ln -s libuvcs_dec.so.${FULL_VER} libuvcs_dec.so.${MAJOR_VER}
+-        ln -s libuvcs_dec.so.${MAJOR_VER} libuvcs_dec.so
+-    fi
+-
+-    if [ "${USE_VIDEO_ENC}" = "1" ] ; then
+-        ln -s libomxr_mc_vecmn.so.${FULL_VER} libomxr_mc_vecmn.so.${MAJOR_VER}
+-        ln -s libomxr_mc_vecmn.so.${MAJOR_VER} libomxr_mc_vecmn.so
+-
+-        ln -s libuvcs_enc.so.${FULL_VER} libuvcs_enc.so.${MAJOR_VER}
+-        ln -s libuvcs_enc.so.${MAJOR_VER} libuvcs_enc.so
+-    fi
+-
+-    if [ "${USE_H264D_OMX}" = "1" ]; then
+-        ln -s libomxr_mc_h264d.so.${FULL_VER} libomxr_mc_h264d.so.${MAJOR_VER}
+-        ln -s libomxr_mc_h264d.so.${MAJOR_VER} libomxr_mc_h264d.so
+-
+-        ln -s libuvcs_avcd.so.${FULL_VER} libuvcs_avcd.so.${MAJOR_VER}
+-        ln -s libuvcs_avcd.so.${MAJOR_VER} libuvcs_avcd.so
+-    fi
+-
+-    if [ "${USE_H264E_OMX}" = "1" ]; then
+-        ln -s libomxr_mc_h264e.so.${FULL_VER} libomxr_mc_h264e.so.${MAJOR_VER}
+-        ln -s libomxr_mc_h264e.so.${MAJOR_VER} libomxr_mc_h264e.so
+-
+-        ln -s libuvcs_avce.so.${FULL_VER} libuvcs_avce.so.${MAJOR_VER}
+-        ln -s libuvcs_avce.so.${MAJOR_VER} libuvcs_avce.so
+-    fi
+-
+-    if [ "${USE_H265D_OMX}" = "1" ]; then
+-         ln -s libomxr_mc_h265d.so.${FULL_VER} libomxr_mc_h265d.so.${MAJOR_VER}
+-         ln -s libomxr_mc_h265d.so.${MAJOR_VER} libomxr_mc_h265d.so
+-
+-         ln -s libuvcs_hevd.so.${FULL_VER} libuvcs_hevd.so.${MAJOR_VER}
+-         ln -s libuvcs_hevd.so.${MAJOR_VER} libuvcs_hevd.so
+-     fi
+-
+-     if [ "${USE_H265E_OMX}" = "1" ]; then
+-         ln -s libomxr_mc_h265e.so.${FULL_VER} libomxr_mc_h265e.so.${MAJOR_VER}
+-         ln -s libomxr_mc_h265e.so.${MAJOR_VER} libomxr_mc_h265e.so
+-
+-         ln -s libuvcs_heve.so.${FULL_VER} libuvcs_heve.so.${MAJOR_VER}
+-         ln -s libuvcs_heve.so.${MAJOR_VER} libuvcs_heve.so
+-     fi
+-}
+-
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module-v2h_4.3.4.0.bb b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module-v2h_4.3.4.0.bb
+new file mode 100644
+index 0000000..759bafb
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module-v2h_4.3.4.0.bb
+@@ -0,0 +1,70 @@
++SUMMARY = "OMX media components (UVCS) for RZ/V2H, installed in an isolated prefix"
++DESCRIPTION = "Prebuilt Renesas OMX/UVCS libraries codec_pkg_product v4.3.4.0 (H.264/H.265 decoder and encoder). \
++The vendor libraries are installed unchanged under ${RZ_CODEC_V2H_LIBDIR}; rz-codec-select exposes them \
++in /usr/lib only on RZ/V2H, because their SONAMEs and the baked /etc/omxr path collide with the RZ/G2L package."
++LICENSE = "CLOSED"
++require include/rz-codec-v2h.inc
++
++PV = "4.3.4.0"
++PR = "r0"
++
++SRC_URI = " \
++    file://codec_pkg_product_v${PV}.tar.gz \
++    file://OMXR_VideoExt.h \
++    file://OMXR_IndexExt.h \
++"
++
++S = "${WORKDIR}/codec_pkg_product_v${PV}"
++
++DEPENDS = "kernel-module-uvcs-drv-v2h drp-lib mmngr-user-module vspmif-user-module"
++RDEPENDS:${PN} = "drp-lib mmngr-user-module vspmif-user-module kernel-module-uvcs-drv-v2h"
++
++PACKAGE_ARCH = "${MACHINE_ARCH}"
++
++do_fetch[file-checksums] = ""
++do_configure[noexec] = "1"
++do_compile[noexec] = "1"
++do_package_qa[noexec] = "1"
++
++OMX_COMPONENT_DIRS = "omx_common video_dec_common video_enc_common h264_decoder h264_encoder h265_decoder h265_encoder"
++
++do_install() {
++    install -d ${D}${RZ_CODEC_V2H_LIBDIR}
++    install -d ${D}${RZ_CODEC_V2H_INCDIR}
++    install -d ${D}${RZ_CODEC_V2H_ETCDIR}/omxr
++
++    for d in ${OMX_COMPONENT_DIRS}; do
++        for f in ${S}/$d/lib/lib*.so.*; do
++            base=$(basename $f)
++            # libomxr_mc_vcmn ships in both the decode and encode sets with the same content
++            [ -e ${D}${RZ_CODEC_V2H_LIBDIR}/$base ] || install -m 0755 $f ${D}${RZ_CODEC_V2H_LIBDIR}/$base
++        done
++        install -m 0644 ${S}/$d/include/*.h ${D}${RZ_CODEC_V2H_INCDIR}/ 2>/dev/null || true
++        install -m 0644 ${S}/$d/config/*.txt ${D}${RZ_CODEC_V2H_ETCDIR}/omxr/
++    done
++
++    install -m 0644 ${UNPACKDIR}/OMXR_VideoExt.h ${D}${RZ_CODEC_V2H_INCDIR}/
++    install -m 0644 ${UNPACKDIR}/OMXR_IndexExt.h ${D}${RZ_CODEC_V2H_INCDIR}/
++
++    # SONAME (.so.MAJOR) and development (.so) links, as the vendor layout expects
++    cd ${D}${RZ_CODEC_V2H_LIBDIR}
++    for f in lib*.so.*.*.*; do
++        major=${f%.*.*}
++        dev=${f%%.so.*}.so
++        ln -sf $f $major
++        ln -sf $major $dev
++    done
++}
++
++FILES:${PN} = " \
++    ${RZ_CODEC_V2H_LIBDIR} \
++    ${RZ_CODEC_V2H_ETCDIR} \
++"
++FILES:${PN}-dev = "${RZ_CODEC_V2H_INCDIR}"
++
++INSANE_SKIP:${PN} = "already-stripped dev-so ldflags textrel file-rdeps shlib-provider"
++INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
++INHIBIT_PACKAGE_STRIP = "1"
++# The vendor libraries live in a private directory; do not advertise or resolve
++# their SONAMEs through the package manager (the RZ/G2L package ships the same names).
++PRIVATE_LIBS = "libomxr_*.so.3 libuvcs_*.so.3"
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module.bb b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module.bb
+deleted file mode 100644
+index 6a2cb51..0000000
+--- a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codec-user-module.bb
++++ /dev/null
+@@ -1,59 +0,0 @@
+-DESCRIPTION = "OMX Media Components RZ/V2{H|N}"
+-LICENSE = "CLOSED"
+-require include/rz-plugins.inc
+-
+-
+-require codec-package.inc
+-
+-DEPENDS += '${@oe.utils.conditional("USE_VIDEO_OMX", "1", "kernel-module-uvcs-drv", "", d )}'
+-
+-inherit autotools
+-
+-includedir = "${RENESAS_DATADIR}/include"
+-CFLAGS += " -I${STAGING_DIR_HOST}${RENESAS_DATADIR}/include"
+-PACKAGE_ARCH = "${MACHINE_ARCH}"
+-
+-do_fetch[file-checksums] = ""
+-do_compile[noexec] = "1"
+-do_package_qa[noexec] = "1"
+-
+-# Create ${S} directory
+-do_unpack:prepend() {
+-    os.system("install -d ${S}")
+-}
+-
+-B = "${S}"
+-
+-EXTRA_OECONF = "OMXR_DEFAULT_CONFIG_FILE_NAME=${sysconfdir}/omxr/omxr_config_base.txt"
+-
+-do_install() {
+-    # Create destination directory
+-    install -d ${D}/${libdir}
+-    install -d ${D}/${includedir}
+-    install -d ${D}/${sysconfdir}/omxr
+-
+-    if [ "X${USE_VIDEO_OMX}" = "X1" ]; then
+-        # Copy omx video library
+-        do_install_omx_video
+-    fi
+-}
+-
+-INSANE_SKIP:${PN} = "dev-so"
+-
+-FILES:${PN} += " \
+-    ${libdir}/*.so \
+-"
+-
+-FILES:${PN}-dev = " \
+-    ${includedir} \
+-    ${libdir}/*.la \
+-"
+-
+-RDEPENDS:${PN} += "mmngr-user-module vspmif-user-module kernel-module-uvcs-drv"
+-
+-#To avoid already-stripped errors and not stripped libs from packages
+-INSANE_SKIP:${PN} += "already-stripped"
+-
+-# Skip debug split and strip of do_package()
+-INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
+-
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codecinfo.bb b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codecinfo.bb
+index 6428502..6cbfde7 100644
+--- a/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codecinfo.bb
++++ b/meta-rz-codecs-v2h/recipes-multimedia/codec-module/codecinfo.bb
+@@ -24,7 +24,7 @@ FILES:${PN} += " \
+     ${bindir}/codec-info \
+ "
+ 
+-RDEPENDS:${PN}:append = " codec-user-module"
++RDEPENDS:${PN}:append = " codec-user-module-v2h"
+ 
+ #To avoid already-stripped errors and not stripped libs from packages
+ INSANE_SKIP:${PN} += " already-stripped"
+diff --git a/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx-v2h_1.22.12.bb b/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx-v2h_1.22.12.bb
+new file mode 100644
+index 0000000..1214f44
+--- /dev/null
++++ b/meta-rz-codecs-v2h/recipes-multimedia/gstreamer/gstreamer1.0-omx-v2h_1.22.12.bb
+@@ -0,0 +1,53 @@
++SUMMARY = "OpenMAX IL plugin for GStreamer (Renesas RZ/V2H fork)"
++DESCRIPTION = "Renesas gst-omx fork RZ/1.22.12 for the RZ/V2H codec. Installed under ${RZ_CODEC_V2H_LIBDIR} so it \
++does not replace the RZ/G2L gstreamer1.0-omx (1.16.3); rz-codec-select links the active plugin."
++HOMEPAGE = "https://github.com/renesas-rz/gst-omx"
++SECTION = "multimedia"
++LICENSE = "LGPL-2.1-or-later"
++LICENSE_FLAGS = "commercial"
++LIC_FILES_CHKSUM = " \
++    file://COPYING;md5=4fbd65380cdd255951079008b364516c \
++    file://omx/gstomx.h;beginline=1;endline=22;md5=4b2e62aace379166f9181a8571a14882 \
++"
++require include/rz-codec-v2h.inc
++
++PV = "1.22.12"
++SRC_URI = " \
++    git://github.com/renesas-rz/gst-omx.git;branch=RZ/1.22.12;protocol=https \
++"
++# Pin used by the RZ/V2H AI SDK v8.00 layer
++SRCREV = "cf5768a78d2043ea58c382983eae97f196c1b048"
++
++S = "${WORKDIR}/git"
++
++DEPENDS = "gstreamer1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-bad codec-user-module-v2h mmngrbuf-user-module"
++
++inherit meson pkgconfig upstream-version-is-even
++
++EXTRA_OEMESON += " \
++    -Dheader_path=${STAGING_DIR_TARGET}${RZ_CODEC_V2H_INCDIR} \
++    -Dwith_lossy_compress=false \
++    -Dtarget=rz \
++    -Dtarget_board='rzv2h' \
++"
++
++GSTREAMER_1_0_OMX_CORE_NAME = "${RZ_CODEC_V2H_LIBDIR}/libomxr_core.so"
++
++do_install:append() {
++    # Plugin and configuration go to the V2H prefix; rz-codec-select links them in.
++    install -d ${D}${RZ_CODEC_V2H_LIBDIR}/gstreamer-1.0
++    mv ${D}${libdir}/gstreamer-1.0/libgstomx.so ${D}${RZ_CODEC_V2H_LIBDIR}/gstreamer-1.0/
++    install -d ${D}${RZ_CODEC_V2H_ETCDIR}
++    mv ${D}${sysconfdir}/xdg/gstomx.conf ${D}${RZ_CODEC_V2H_ETCDIR}/gstomx.conf
++    sed -i -e "s;^core-name=.*;core-name=${GSTREAMER_1_0_OMX_CORE_NAME};" ${D}${RZ_CODEC_V2H_ETCDIR}/gstomx.conf
++    rmdir --ignore-fail-on-non-empty ${D}${libdir}/gstreamer-1.0 ${D}${sysconfdir}/xdg 2>/dev/null || true
++}
++
++FILES:${PN} = " \
++    ${RZ_CODEC_V2H_LIBDIR}/gstreamer-1.0/libgstomx.so \
++    ${RZ_CODEC_V2H_ETCDIR}/gstomx.conf \
++"
++FILES:${PN}-dbg += "${RZ_CODEC_V2H_LIBDIR}/gstreamer-1.0/.debug"
++INSANE_SKIP:${PN} = "dev-so"
++
++RDEPENDS:${PN} = "codec-user-module-v2h mmngrbuf-user-module"
+-- 
+2.43.0
+
