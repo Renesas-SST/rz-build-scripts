@@ -37,7 +37,7 @@ This release provides a full GNOME desktop environment running on Wayland with h
 **Typical Use Cases:**
 
 * Development and evaluation during Renesas SoC bring-up
-* GUI application demonstrations, including ROS 2, rviz2, Foxglove Studio, and Chromium
+* GUI application demonstrations. ROS 2, rviz2, Foxglove Studio, Chromium and cheese are not installed by this build; when one of them is already present in the rootfs at build time (rviz2, Foxglove Studio, cheese) the GPU wrapper is applied, and `/etc/chromium.d/powervr-gpu` gives Chromium the PowerVR flags
 * Rapid prototyping using standard Ubuntu desktop tools
 * Customer demonstrations and trade-show displays
 * AI and DRP-AI inference visualization alongside DNN workloads
@@ -73,6 +73,10 @@ The `config.ini` file is used for configuring the script that builds an Ubuntu i
 - **IS_WESTON_ENABLE**: Set to 0 to disable the Weston compositor.
 - **USERNAME**: The default username for logging into the system (e.g., "rz"). This account is used for user login during system access. GNOME cannot run as root, so a non-root user is required.
 - **PASSWORD**: The password associated with the default USERNAME (e.g., "1"). This password is required to authenticate the user during login.
+- **GNOME_AUTOLOGIN**: Set to 1 to log `USERNAME` in automatically at boot (GDM automatic login). Default is 0 and the GDM login screen is shown.
+- **V4H_BUILD**: Controls the R-Car V4H specific steps (PCIe firmware, PowerVR runtime, libcamera, libpisp, QoS, GNOME PowerVR files). `auto` (default) treats the build as V4H when a V4H device tree is found in the Yocto rootfs, `1` always, `0` never. A failing V4H step stops a V4H build and is only a warning on other boards.
+
+> :warning: **Security note:** as for ubuntu-core, the `root` account has no password and, when `SSH_NO_PASS_LOGIN` is 1 (default), `USERNAME` has an empty password, is in the `sudo` group and can log in over SSH without a password. This is meant for development images; set `SSH_NO_PASS_LOGIN=0` and a `PASSWORD` for anything else.
 
 > :memo: **Note:** Host PC with Ubuntu 24.04 is recommended for the build. Prepare environment for building package and local build environment.
 
