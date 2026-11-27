@@ -1,30 +1,75 @@
 #!/bin/bash
 # --------------------------------------------------------------------------#
 # Description:
-# Stage the GNOME + PowerVR desktop files into the Ubuntu rootfs. Copies the
-# base PVR GPU userspace files from files_to_add/pvr, creates the required
-# SONAME symlinks, then stages the pvr-gnome wrapper assets.
-# The chroot half is done by script/common/setup_gnome_pvr_chroot.sh.
+# Stage the GNOME + PowerVR desktop files into the Ubuntu rootfs.
+#  - stage_gnome_assets: the GPU-aware wrappers, the shim libraries and the
+#    session environment (files_to_add/pvr-gnome). Needed on every board, the
+#    wrappers fall back to the stock Mesa behaviour when there is no PowerVR.
+#  - install_gnome_pvr: the PowerVR userspace (V4H only): the .so files from
+#    the Yocto rootfs, the files from files_to_add/pvr, the SONAME symlinks,
+#    the module autoload and the Vulkan ICD link.
+# The chroot half is done by script/ubuntu_gnome/setup_gnome_pvr_chroot.sh.
 # --------------------------------------------------------------------------#
 
+# Convert a path to an absolute one (relative paths are resolved from $PWD).
+_gnome_abs_path() {
+	local dir="$1"
+	if [[ "$dir" != /* ]]; then
+		dir="$(cd "$dir" 2>/dev/null && pwd)" || dir="${PWD}/${1}"
+	fi
+	echo "$dir"
+}
+
+# safe_link <rootfs> <dir> <target> <name>
+# Create <dir>/<name> -> <target> only when the target exists in the rootfs, so
+# the rootfs never gets a dangling link. Absolute targets are resolved against
+# <rootfs>, relative targets against <dir>. Create the versioned file's links
+# before the links that point at them.
+safe_link() {
+	local rootfs="$1" dir="$2" target="$3" name="$4" resolved
+	case "$target" in
+		/*) resolved="${rootfs}${target}" ;;
+		*)  resolved="${dir}/${target}" ;;
+	esac
+	if [ ! -e "$resolved" ]; then
+		echo "ERROR: cannot link ${name} -> ${target}: ${resolved} does not exist"
+		return 1
+	fi
+	ln -sfn "$target" "${dir}/${name}"
+}
+
+# stage_gnome_assets <ubuntu_rootfs> [assets_dir]
+stage_gnome_assets() {
+	local ubuntu_rootfs
+	ubuntu_rootfs="$(_gnome_abs_path "${1:-.}")"
+	local assets_dir
+	assets_dir="$(_gnome_abs_path "${2:-${SCRIPT_DIR}/files_to_add/pvr-gnome}")"
+
+	if [ ! -d "$ubuntu_rootfs" ]; then
+		echo "ERROR: Ubuntu rootfs directory does not exist: $ubuntu_rootfs"
+		return 1
+	fi
+	if [ ! -d "$assets_dir" ] || [ -z "$(ls -A "$assets_dir" 2>/dev/null)" ]; then
+		echo "ERROR: pvr-gnome assets directory not found or empty: $assets_dir"
+		return 1
+	fi
+
+	echo "Staging pvr-gnome assets from: $assets_dir"
+	cp -a "${assets_dir}"/. "${ubuntu_rootfs}/" || return 1
+	if [ ! -f "${ubuntu_rootfs}/usr/share/pvr-gnome/gnome-shell-wrapper" ]; then
+		echo "ERROR: gnome-shell-wrapper not found after staging -- asset copy failed"
+		return 1
+	fi
+	echo "OK: Staged pvr-gnome asset tree into Ubuntu rootfs"
+	return 0
+}
+
+# install_gnome_pvr <yocto_rootfs> <ubuntu_rootfs> [pvr_dir]
 install_gnome_pvr() {
-	local yocto_rootfs="${1:-.}"
-	local ubuntu_rootfs="${2:-.}"
-	local assets_dir="${3:-${SCRIPT_DIR}/files_to_add/pvr-gnome}"
-	local pvr_dir="${4:-${SCRIPT_DIR}/files_to_add/pvr}"
-	# Convert to absolute paths
-	if [[ "$yocto_rootfs" != /* ]]; then
-		yocto_rootfs="$(cd "$yocto_rootfs" 2>/dev/null && pwd)" || yocto_rootfs="${PWD}/${yocto_rootfs}"
-	fi
-	if [[ "$ubuntu_rootfs" != /* ]]; then
-		ubuntu_rootfs="$(cd "$ubuntu_rootfs" 2>/dev/null && pwd)" || ubuntu_rootfs="${PWD}/${ubuntu_rootfs}"
-	fi
-	if [[ "$assets_dir" != /* ]]; then
-		assets_dir="$(cd "$assets_dir" 2>/dev/null && pwd)" || assets_dir="${PWD}/${assets_dir}"
-	fi
-	if [[ "$pvr_dir" != /* ]]; then
-		pvr_dir="$(cd "$pvr_dir" 2>/dev/null && pwd)" || pvr_dir="${PWD}/${pvr_dir}"
-	fi
+	local yocto_rootfs ubuntu_rootfs pvr_dir
+	yocto_rootfs="$(_gnome_abs_path "${1:-.}")"
+	ubuntu_rootfs="$(_gnome_abs_path "${2:-.}")"
+	pvr_dir="$(_gnome_abs_path "${3:-${SCRIPT_DIR}/files_to_add/pvr}")"
 
 	# Validate inputs
 	if [ ! -d "$ubuntu_rootfs" ]; then
@@ -35,12 +80,8 @@ install_gnome_pvr() {
 		echo "ERROR: Base PVR files directory not found or empty: $pvr_dir"
 		return 1
 	fi
-	if [ ! -d "$assets_dir" ] || [ -z "$(ls -A "$assets_dir" 2>/dev/null)" ]; then
-		echo "ERROR: pvr-gnome assets directory not found or empty: $assets_dir"
-		return 1
-	fi
 
-	echo "Staging GNOME + PowerVR desktop files into Ubuntu rootfs..."
+	echo "Staging the PowerVR userspace for the GNOME desktop into Ubuntu rootfs..."
 
 	# ===== (a1) Copy Yocto-identical PVR .so files from Yocto rootfs =====
 	echo ""
@@ -57,82 +98,78 @@ install_gnome_pvr() {
 		libdlc_REL.so libpvrDRM_WSEGL.so libsrv_um.so libsutu_display.so
 		libufwriter.so libusc.so
 	)
+	local lib
 	for lib in "${yocto_libs[@]}"; do
 		if [ ! -f "${yocto_pvr}/${lib}" ]; then
 			echo "ERROR: Missing Yocto PVR lib: ${yocto_pvr}/${lib}"
 			return 1
 		fi
-		cp -a "${yocto_pvr}/${lib}" "${ubuntu_pvr}/${lib}"
+		cp -a "${yocto_pvr}/${lib}" "${ubuntu_pvr}/${lib}" || return 1
 	done
-	echo "OK: 10 Yocto-identical .so files copied into Ubuntu rootfs"
+	echo "OK: ${#yocto_libs[@]} Yocto-identical .so files copied into Ubuntu rootfs"
 
 	# ===== (a2) Copy deb-exclusive PVR files from files_to_add/pvr =====
 	echo ""
 	echo "Copying deb-exclusive PVR files from: $pvr_dir"
-	cp -a "${pvr_dir}"/. "${ubuntu_rootfs}/"
+	cp -a "${pvr_dir}"/. "${ubuntu_rootfs}/" || return 1
 	echo "OK: Deb-exclusive PVR files copied into Ubuntu rootfs"
 
 	# ===== (b) Create symlinks matching the deb layout =====
+	# "<link name> <target>"; a link is listed after the file it points at.
 	echo ""
 	echo "Creating PVR symlinks in rootfs..."
-	local pvr_lib="${ubuntu_rootfs}/usr/lib/aarch64-linux-gnu/pvr"
-	local gbm_lib="${ubuntu_rootfs}/usr/lib/gbm"
-
-	# pvr/ directory symlinks
-	( cd "${pvr_lib}" && \
-		ln -sf libEGL.so               libEGL.so.1 && \
-		ln -sf libGLESv2.so            libGLESv2.so.2 && \
-		ln -sf libPVROCL.so            libOpenCL.so && \
-		ln -sf libgbm.so.1             libgbm.so && \
-		ln -sf libgbm.so.1.0.0         libgbm.so.1 && \
-		ln -sf libkms.so.1             libkms.so && \
-		ln -sf libkms.so.1.0.0         libkms.so.1 && \
-		ln -sf libpvrWAYLAND_WSEGL.so.3           libpvrWAYLAND_WSEGL.so && \
-		ln -sf libpvrWAYLAND_WSEGL.so.3.1.1       libpvrWAYLAND_WSEGL.so.3 && \
-		ln -sf libwayland-kms.so.0.0.0             libwayland-kms.so.0 \
+	local pvr_links=(
+		"libEGL.so.1 libEGL.so"
+		"libGLESv2.so.2 libGLESv2.so"
+		"libOpenCL.so libPVROCL.so"
+		"libgbm.so.1 libgbm.so.1.0.0"
+		"libgbm.so libgbm.so.1"
+		"libkms.so.1 libkms.so.1.0.0"
+		"libkms.so libkms.so.1"
+		"libpvrWAYLAND_WSEGL.so.3 libpvrWAYLAND_WSEGL.so.3.1.1"
+		"libpvrWAYLAND_WSEGL.so libpvrWAYLAND_WSEGL.so.3"
+		"libwayland-kms.so.0 libwayland-kms.so.0.0.0"
 	)
-	echo "OK: 10 symlinks created in pvr/"
-
-	# gbm/ directory symlinks
-	( cd "${gbm_lib}" && \
-		ln -sf libgbm_kms.so.1         libgbm_kms.so && \
-		ln -sf libgbm_kms.so.1.0.0     libgbm_kms.so.1 \
+	local gbm_links=(
+		"libgbm_kms.so.1 libgbm_kms.so.1.0.0"
+		"libgbm_kms.so libgbm_kms.so.1"
 	)
-	echo "OK: 2 symlinks created in gbm/"
+	local link name target
+	for link in "${pvr_links[@]}"; do
+		read -r name target <<< "$link"
+		safe_link "$ubuntu_rootfs" "${ubuntu_rootfs}/usr/lib/aarch64-linux-gnu/pvr" "$target" "$name" || return 1
+	done
+	echo "OK: ${#pvr_links[@]} symlinks created in pvr/"
+	for link in "${gbm_links[@]}"; do
+		read -r name target <<< "$link"
+		safe_link "$ubuntu_rootfs" "${ubuntu_rootfs}/usr/lib/gbm" "$target" "$name" || return 1
+	done
+	echo "OK: ${#gbm_links[@]} symlinks created in gbm/"
 
-	# ===== (c) Stage the pvr-gnome asset tree (wrappers, shim .so, env config) =====
-	echo ""
-	echo "Staging pvr-gnome assets from: $assets_dir"
-	cp -a "${assets_dir}"/. "${ubuntu_rootfs}/"
-	echo "OK: Staged pvr-gnome asset tree into Ubuntu rootfs"
-	if [ ! -f "${ubuntu_rootfs}/usr/share/pvr-gnome/gnome-shell-wrapper" ]; then
-		echo "ERROR: gnome-shell-wrapper not found after staging -- asset copy failed"
-		return 1
-	fi
-
-	# ===== (d) Autoload pvrsrvkm kernel module at boot =====
+	# ===== (c) Autoload pvrsrvkm kernel module at boot =====
 	echo ""
 	echo "Setting up pvrsrvkm module autoload..."
-	mkdir -p "${ubuntu_rootfs}/usr/lib/modules-load.d"
-	echo "pvrsrvkm" > "${ubuntu_rootfs}/usr/lib/modules-load.d/pvrsrvkm.conf"
+	mkdir -p "${ubuntu_rootfs}/usr/lib/modules-load.d" || return 1
+	echo "pvrsrvkm" > "${ubuntu_rootfs}/usr/lib/modules-load.d/pvrsrvkm.conf" || return 1
 	echo "OK: Created /usr/lib/modules-load.d/pvrsrvkm.conf"
 
-	# ===== (e) Vulkan ICD symlink =====
+	# ===== (d) Vulkan ICD symlink =====
+	# The ICD file itself is installed by install_powervr_graphics from the Yocto
+	# rootfs (/usr/share/pvr/vulkan/icd.d/powervr_icd.json).
 	echo ""
 	echo "Creating Vulkan ICD symlink..."
-	mkdir -p "${ubuntu_rootfs}/etc/vulkan/icd.d"
-	ln -sf /usr/share/pvr/vulkan/icd.d/powervr_icd.json \
-		"${ubuntu_rootfs}/etc/vulkan/icd.d/powervr_icd.json"
+	mkdir -p "${ubuntu_rootfs}/etc/vulkan/icd.d" || return 1
+	safe_link "$ubuntu_rootfs" "${ubuntu_rootfs}/etc/vulkan/icd.d" \
+		/usr/share/pvr/vulkan/icd.d/powervr_icd.json powervr_icd.json || return 1
 	echo "OK: Created /etc/vulkan/icd.d/powervr_icd.json symlink"
 
 	# ===== Summary =====
 	echo ""
-	echo "GNOME + PowerVR staging summary:"
-	echo "  base PVR: 10 .so from Yocto rootfs + deb-exclusive files from files_to_add/pvr"
-	echo "  symlinks: 12 SONAME symlinks (10 pvr/ + 2 gbm/)"
-	echo "  wrappers: pvr-gnome asset tree staged"
+	echo "PowerVR staging summary for the GNOME desktop:"
+	echo "  base PVR: ${#yocto_libs[@]} .so from Yocto rootfs + deb-exclusive files from files_to_add/pvr"
+	echo "  symlinks: $((${#pvr_links[@]} + ${#gbm_links[@]})) SONAME symlinks (${#pvr_links[@]} pvr/ + ${#gbm_links[@]} gbm/)"
 	echo "  module:   pvrsrvkm.conf autoload"
 	echo "  vulkan:   ICD symlink -> powervr_icd.json"
-	echo "SUCCESS: GNOME + PowerVR files staged to Ubuntu rootfs"
+	echo "SUCCESS: PowerVR files staged to Ubuntu rootfs"
 	return 0
 }
