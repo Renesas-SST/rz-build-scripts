@@ -427,6 +427,13 @@ main_ubuntu_gnome(){
 		fi
 	done
 
+	# Optional GDM automatic login (GNOME_AUTOLOGIN in config.ini)
+	set_gdm_autologin
+	if [ $? -eq 1 ]; then
+		echo "set_gdm_autologin failed."
+		exit 1
+	fi
+
 	# Install opencva
 	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "install-opencva.sh"
 	if [ $? -eq 1 ]; then

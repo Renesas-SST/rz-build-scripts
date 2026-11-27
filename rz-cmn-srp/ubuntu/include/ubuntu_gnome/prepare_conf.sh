@@ -214,3 +214,31 @@ set_config_after_install() {
 	echo "set_config_after_install completed successfully."
 	return 0
 }
+
+# --------------------------------------------------------------------------#
+# Enable the GDM automatic login of ${USERNAME} when GNOME_AUTOLOGIN=1 in
+# config.ini (default 0: the GDM greeter asks for the user).
+# Must run after gdm3 is installed (it edits the /etc/gdm3/custom.conf of the
+# package).
+set_gdm_autologin() {
+	if [ "${GNOME_AUTOLOGIN:-0}" != "1" ]; then
+		echo "GDM automatic login is disabled (GNOME_AUTOLOGIN != 1)."
+		return 0
+	fi
+
+	local conf="${ROOTFS}/etc/gdm3/custom.conf"
+	if [ ! -f "$conf" ]; then
+		echo "$conf not found, is gdm3 installed?"
+		return 1
+	fi
+
+	# Drop any previous (also commented) automatic login keys, then add ours to [daemon]
+	sed -i -E '/^[#[:space:]]*AutomaticLogin(Enable)?[[:space:]]*=/d' "$conf" || return 1
+	if grep -q '^\[daemon\]' "$conf"; then
+		sed -i "/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=${USERNAME}" "$conf" || return 1
+	else
+		printf '\n[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=%s\n' "${USERNAME}" >> "$conf" || return 1
+	fi
+	echo "GDM automatic login enabled for user '${USERNAME}'."
+	return 0
+}
