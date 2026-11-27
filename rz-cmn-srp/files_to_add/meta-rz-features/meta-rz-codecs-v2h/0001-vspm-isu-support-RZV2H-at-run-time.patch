@@ -1,0 +1,157 @@
+From: Quoc Trinh <quoc.trinh.fz@renesas.com>
+Date: Wed, 09 Dec 2026 10:24:12 +0700
+Subject: [PATCH] vspm: ISU support for RZ/V2H selected at run time
+
+The RZ/V2H codec libraries (OMX/UVCS v4.3.4.0, libomxr_cnvpisu) convert decoded
+frames with the VSPM ISU. The RZ/V2H AI SDK v8.00 ships a VSPM ISU driver for V2H
+(its 0014 and 0017 patches, applied only for the rzv2h family) that differs from the
+RZ/G2L ISU driver used by this tree:
+
+- size limits are 4096 (RZ/G2L, RZ/V2L: 2800x2047 input, 1920x1080 crop and output);
+- the colour conversion mode field is not used: the custom matrix is always taken
+  (the G2L driver rejects any mode other than custom/raw with E_ISU_PARA_OUT_CSC);
+- frame end is signalled by a rising edge: there is no status bit to test or clear
+  (the G2L driver waits for ISU_INT_FREND in ISU_FM_INT_STA and clears it).
+
+rz-cmn uses one vspm.ko for RZ/G2L, RZ/V2L and RZ/V2H, so a build-time patch cannot be
+used. The behaviour is selected once in isu_ins_reg_ih() from the machine compatible
+"renesas,r9a09g057"; on every other SoC the existing code path is unchanged.
+
+Upstream-Status: Pending
+Signed-off-by: Quoc Trinh <quoc.trinh.fz@renesas.com>
+---
+diff -u a/vspm-module/files/vspm/drv/isu/isu_drv_local.h b/vspm-module/files/vspm/drv/isu/isu_drv_local.h
+--- a/vspm-module/files/vspm/drv/isu/isu_drv_local.h
++++ b/vspm-module/files/vspm/drv/isu/isu_drv_local.h
+@@ -87,6 +87,16 @@
+ #define ISU_WPF_CCOL_ASE	(0x00000001)
+ 
+ 
++/*
++ * RZ/V2H ISU differences. The same vspm.ko serves RZ/G2L, RZ/V2L and RZ/V2H, so the
++ * behaviour is selected at run time (isu_ins_reg_ih) instead of at build time:
++ *  - input/crop/output sizes up to 4096 (RZ/G2L, RZ/V2L: 2800x2047 input, 1920x1080 crop/output)
++ *  - the colour conversion mode field is not used: the custom matrix is always taken
++ *  - frame end is signalled by a rising edge: there is no status bit to test or clear
++ */
++#define ISU_FM_INT_FREC		0x0018  /* FM Frame End Interrupt Control Registers */
++extern bool isu_hw_v2h;
++
+ /* define status read counter */
+ #define ISU_STATUS_LOOP_TIME	(2)
+ #define ISU_STATUS_LOOP_CNT	(500)
+diff -u a/vspm-module/files/vspm/drv/isu/isu_drv_par.c b/vspm-module/files/vspm/drv/isu/isu_drv_par.c
+--- a/vspm-module/files/vspm/drv/isu/isu_drv_par.c
++++ b/vspm-module/files/vspm/drv/isu/isu_drv_par.c
+@@ -121,13 +121,13 @@
+ 	rpf_info->swap = (unsigned int)(src_par->swap);
+ 
+ 	/* check basic area */
+-	if ((src_par->width < 1) || (src_par->width > 2800) || ((fmt_yuv)&&(src_par->width%2)))
++	if ((src_par->width < 1) || (src_par->width > (isu_hw_v2h ? 4096 : 2800)) || ((fmt_yuv)&&(src_par->width%2)))
+ 		return E_ISU_PARA_IN_WIDTH;
+ 	else {
+ 		rpf_info->width = src_par->width;
+ 	}
+ 
+-	if ((src_par->height < 1) || (src_par->height > 2047) || ((fmt_yuv)&&(src_par->height%2)))
++	if ((src_par->height < 1) || (src_par->height > (isu_hw_v2h ? 4096 : 2047)) || ((fmt_yuv)&&(src_par->height%2)))
+ 		return E_ISU_PARA_IN_HEIGHT;
+ 	else {
+ 		rpf_info->height = src_par->height;
+@@ -182,7 +182,7 @@
+ 		}
+ 
+ 		/* Check output size */
+-		if ((rs_param->crop_w < 1)||(rs_param->crop_w > 1920))
++		if ((rs_param->crop_w < 1)||(rs_param->crop_w > (isu_hw_v2h ? 4096 : 1920)))
+ 			return E_ISU_PARA_RS_CROP_WIDTH;
+ 		else if ((dst_par->format ==
+ 					ISU_YUV422_UYVY ||
+@@ -197,7 +197,7 @@
+ 		else
+ 			rs_info->crop_w = rs_param->crop_w;
+ 
+-		if ((rs_param->crop_h < 1) ||(rs_param->crop_h > 1080))
++		if ((rs_param->crop_h < 1) ||(rs_param->crop_h > (isu_hw_v2h ? 4096 : 1080)))
+ 			return E_ISU_PARA_RS_CROP_HEIGHT;
+ 		else if ((dst_par->format ==
+ 					ISU_YUV422_UYVY ||
+@@ -237,7 +237,7 @@
+ 		rs_info->tune_x = 0;
+ 		rs_info->tune_y = 0;
+ 
+-		if ((rpf_info->width < 1)||(rpf_info->width > 1920))
++		if ((rpf_info->width < 1)||(rpf_info->width > (isu_hw_v2h ? 4096 : 1920)))
+ 			return E_ISU_PARA_RS_CROP_WIDTH;
+ 		else if ((dst_par->format ==
+ 					ISU_YUV422_UYVY ||
+@@ -252,7 +252,7 @@
+ 		else
+ 			rs_info->crop_w = rpf_info->width;
+ 
+-		if ((rpf_info->height < 1) ||(rpf_info->height > 1080))
++		if ((rpf_info->height < 1) ||(rpf_info->height > (isu_hw_v2h ? 4096 : 1080)))
+ 			return E_ISU_PARA_RS_CROP_HEIGHT;
+ 		else if ((dst_par->format ==
+ 					ISU_YUV422_UYVY ||
+@@ -374,7 +374,8 @@
+ 
+ 	/* check color space conversion parameter */
+ 	if (dst_par->csc) {
+-		switch (dst_par->csc->csc){
++		/* RZ/V2H: the mode field is not used, always take the custom matrix */
++		switch (isu_hw_v2h ? ISU_CSC_CUSTOM : dst_par->csc->csc){
+ 		case ISU_CSC_CUSTOM:
+ 			wpf_info->ccol |= ISU_WPF_CCOL_SEL;  // enable color conversion
+ 			wpf_info->ccol |= ISU_WPF_CCOL_ASE; // enable alpha color conversion
+diff -u a/vspm-module/files/vspm/drv/isu/isu_drv_phy.c b/vspm-module/files/vspm/drv/isu/isu_drv_phy.c
+--- a/vspm-module/files/vspm/drv/isu/isu_drv_phy.c
++++ b/vspm-module/files/vspm/drv/isu/isu_drv_phy.c
+@@ -528,6 +528,8 @@
+  * Description:	Interrupt handler.
+  * Returns:		IRQ_HANDLED
+  ******************************************************************************/
++bool isu_hw_v2h;
++
+ static irqreturn_t isu_ins_ih(int irq, void *dev)
+ {
+ 	struct isu_prv_data *prv = (struct isu_prv_data *)dev;
+@@ -540,9 +542,11 @@
+ 		/* read control register */
+ 		status = isu_read_reg(prv->isu_reg, ISU_FM_INT_STA);
+ 		if (!(ch_info->dl_info)){
+-			if ((status & ISU_INT_FREND) == ISU_INT_FREND) {
++			/* RZ/V2H: frame end by rising edge detection, nothing to test or clear */
++			if (isu_hw_v2h || ((status & ISU_INT_FREND) == ISU_INT_FREND)) {
+ 			/* clear interrupt */
+-			isu_write_reg(0, prv->isu_reg, ISU_FM_INT_STA);
++			if (!isu_hw_v2h)
++				isu_write_reg(0, prv->isu_reg, ISU_FM_INT_STA);
+ 
+ 			/* dummy read */
+ 			isu_read_reg(prv->isu_reg, ISU_FM_INT_STA);
+@@ -558,9 +562,10 @@
+ 
+ 				/* callback function */
+ 				isu_ins_cb_function(prv, E_ISU_DL_FORMAT);
+-			} else if ((status&ISU_INT_FREND)==ISU_INT_FREND){
+-				/* clear interrupt */
+-				isu_write_reg(0, prv->isu_reg, ISU_FM_INT_STA);
++			} else if (isu_hw_v2h || ((status&ISU_INT_FREND)==ISU_INT_FREND)){
++				/* clear interrupt (RZ/V2H: frame end by rising edge, nothing to clear) */
++				if (!isu_hw_v2h)
++					isu_write_reg(0, prv->isu_reg, ISU_FM_INT_STA);
+ 
+ 				/* dummy read */
+ 				isu_read_reg(prv->isu_reg, ISU_FM_INT_STA);
+@@ -583,6 +588,9 @@
+ {
+ 	int ercd;
+ 
++	/* RZ/V2H has a different ISU frame end scheme and larger size limits */
++	isu_hw_v2h = of_machine_is_compatible("renesas,r9a09g057");
++
+ 	/* get irq information from platform */
+ 	prv->irq_number = platform_get_irq(prv->pdev, 0);
+ 	if (prv->irq_number < 0) {
