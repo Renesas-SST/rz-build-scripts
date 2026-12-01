@@ -55,7 +55,9 @@ install_powervr_graphics() {
         for src in ${yocto_rootfs}${pattern}; do
             if [ -f "$src" ]; then
                 cp -v "$src" "$dst_dir/" || return 1
-                chmod 644 "$dst_dir/$(basename "$src")"
+                # Keep the mode of the Yocto file: it carries the exec bit of
+                # /usr/bin/pvrinit, /usr/bin/pvr-gfx-select and the init scripts
+                chmod --reference="$src" "$dst_dir/$(basename "$src")"
                 copied=$((copied + 1))
                 echo "Copied: $(basename "$src")"
                 found=1
