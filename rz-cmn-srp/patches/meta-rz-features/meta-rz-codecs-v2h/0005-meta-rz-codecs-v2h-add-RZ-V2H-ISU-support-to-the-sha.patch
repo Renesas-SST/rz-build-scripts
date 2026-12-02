@@ -1,0 +1,30 @@
+From d7dd81b6f4cf098c095bbe4f9d1942e50ab0eb2c Mon Sep 17 00:00:00 2001
+From: Quoc Trinh <quoctrinh021102@gmail.com>
+Date: Fri, 27 Nov 2026 13:35:59 +0700
+Subject: [PATCH 5/5] meta-rz-codecs-v2h: add RZ/V2H ISU support to the shared
+ vspm.ko
+
+The SDK bbappend only carries the RZ/V2N patches. One vspm.ko serves RZ/G2L, RZ/V2L and RZ/V2H in the rz-cmn
+image, so the SDK ISU patch for RZ/V2H cannot be applied as is: the patch added by files_to_add selects the V2H
+behaviour at run time from the machine compatible renesas,r9a09g057.
+
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-vspm/kernel-module-vspm.bbappend b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-vspm/kernel-module-vspm.bbappend
+index 65465ad..e435bee 100644
+--- a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-vspm/kernel-module-vspm.bbappend
++++ b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-vspm/kernel-module-vspm.bbappend
+@@ -1,11 +1,13 @@
+ #
+ # Copyright (C) 2026 RenesasElectronics, Co, Ltd.
+ #
+-DESCRIPTION = "RZ/V2N ISU Driver"
+-
++# RZ/V2H ISU support for the shared vspm.ko (see the patch header). RZ/G2L and RZ/V2L keep their code
++# path: the V2H behaviour is selected at run time from the machine compatible.
+ FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+ 
+ SRC_URI:append:rzv2n-family = " \
+ 	file://0018-vspm_main-Force-runtime-suspend-resume-when-system.patch \
+ 	file://0019-vspm_main-Introduce-structure-vspm_device-and-move_V2N.patch \
+ "
++
++SRC_URI:append:rz-cmn = " file://0001-vspm-isu-support-RZV2H-at-run-time.patch"

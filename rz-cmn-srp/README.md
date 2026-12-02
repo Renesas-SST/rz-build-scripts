@@ -140,8 +140,8 @@ Example:
 	```
 
 > [!NOTE]
-> **Codec layer support limitation:** The layer `meta-rz-features/meta-rz-codecs` is currently supported **only** on **RZ/V2L** and **RZ/G2L**.
-> For RZ/V2H devices, enabling this layer may not work and is not supported.
+> **Hardware codec support:** `meta-rz-features/meta-rz-codecs` provides the hardware video codec (H.264 / H.265, OMX) for **RZ/G2L** and **RZ/V2L**; `meta-rz-features/meta-rz-codecs-v2h` provides it for **RZ/V2H**. Both layers are installed in the same `rz-cmn` image and the stack of the running SoC is selected at boot.
+> Each layer comes from its own Renesas package and is adapted by `patches/` and `files_to_add/`: `RTK0EF0045Z15001ZJ-v1.1.0_EN.zip` for RZ/G2L and RZ/V2L, `RTK0EF0180F08000SJ-v8.00_codec.zip` for RZ/V2H. See [RZ/V2H hardware codec](#rzv2h-hardware-codec).
 
 ## Managing Repositories and Applying Patches
 
@@ -255,6 +255,7 @@ To perform yocto build with all RZ SOc's IP's functioning, you will need to down
 | File                             |   Description                                                                                                                |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------|
 | [RTK0EF0045Z15001ZJ-v1.1.0_EN.zip](https://www.renesas.com/us/en/document/swo/rz-mpu-video-codec-library-evaluation-version-rzg2l-rtk0ef0045z15001zj-v110xxzip?r=1535641) | RZ codec driver and HAL package. |
+| [RTK0EF0180F08000SJ_linux-src.zip](https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code) | RZ/V2H AI SDK v8.00 source package. `prepare_codec_v2h_zip.sh` makes the RZ/V2H codec driver and HAL package `RTK0EF0180F08000SJ-v8.00_codec.zip` from it. |
 
 > [!IMPORTANT]
 > Simply running `rz_builder.sh` will show the available command options.
@@ -264,6 +265,47 @@ To perform yocto build with all RZ SOc's IP's functioning, you will need to down
 > Please ensure this build is performed in an Ubuntu 24.04 environment via Docker, VM, or native OS installation.
 
 Once downloaded, place the zip file in the **same directory as `rz_builder.sh`** and rerun the build script — it will take care of the rest.
+
+The RZ/V2H codec package `RTK0EF0180F08000SJ-v8.00_codec.zip` is not a Renesas download of its own. Download [RTK0EF0180F08000SJ_linux-src.zip](https://www.renesas.com/en/document/sws/rzv2h-ai-sdk-v800-source-code) (click-through license), create the codec package once from it and keep it next to `rz_builder.sh`:
+
+```bash
+./prepare_codec_v2h_zip.sh /path/to/RTK0EF0180F08000SJ_linux-src.zip .
+```
+
+All `RTK0EF*.zip` files are proprietary, are ignored by git and must not be committed or redistributed.
+
+## RZ/V2H hardware codec
+
+The RZ/V2H codec layer is handled like the RZ/G2L and RZ/V2L one. `rz_builder.sh` extracts the zip, then applies the patches and files listed under `meta-rz-features` in `git_patch.json`:
+
+| Step | RZ/G2L and RZ/V2L | RZ/V2H |
+|------|-------------------|--------|
+| Package | `RTK0EF0045Z15001ZJ-v1.1.0_EN.zip` | `RTK0EF0180F08000SJ-v8.00_codec.zip` (made by `prepare_codec_v2h_zip.sh`) |
+| Extracted layer | `meta-rz-features/meta-rz-codecs` | `meta-rz-features/meta-rz-codecs-v2h` (the SDK `meta-rz-codecs`, only the directory name differs) |
+| Patches | `patches/meta-rz-features/meta-rz-codecs/` | `patches/meta-rz-features/meta-rz-codecs-v2h/` |
+| Files added (patches used by the recipes) | `files_to_add/meta-rz-features/meta-rz-codecs/` | `files_to_add/meta-rz-features/meta-rz-codecs-v2h/` |
+| Layer registration | `layer_override.json` | `layer_override.json` |
+
+Patches of `meta-rz-codecs-v2h`:
+
+| Patch | Content |
+|-------|---------|
+| `0001` | adapt the SDK layer (scarthgap, linux-renesas 6.1, `rzv2h-family`) to styhead and `rz-cmn`: `layer.conf`, drop the u-boot, linux-renesas, core-image, gstreamer and packagegroup files that do not apply |
+| `0002` | install the V2H stack under `/usr/lib/rz-codec/v2h` and `/etc/rz-codec/v2h`: `kernel-module-uvcs-drv-v2h`, `codec-user-module-v2h`, `drp-fw`, `drp-lib`, `gstreamer1.0-omx-v2h` |
+| `0003` | port the optional DRP kernel module to Linux 6.18 (not installed, see below) |
+| `0004` | `rz-codec-select` and the bbappends that move the RZ/G2L / RZ/V2L stack to `/usr/lib/rz-codec/g2l` and `/etc/rz-codec/g2l` |
+| `0005` | `kernel-module-vspm` bbappend |
+
+`files_to_add/.../meta-rz-codecs-v2h` holds the kernel patches the recipes use: uvcs v4.3.4.0 for Linux 6.18, the DRP module for Linux 6.18, and RZ/V2H ISU support for the shared `vspm.ko`.
+
+The RZ/V2H and the RZ/G2L / RZ/V2L stacks use the same library SONAMEs, the same baked `/etc/omxr` path, the same module name `uvcs_drv` and the same gst-omx plugin file names, so they cannot share one layout. `rz-codec-select.service` reads the device tree compatible string at boot, points the normal paths at the stack of the SoC it runs on and loads only that SoC's `uvcs` module (`uvcs_drv_v2h` on RZ/V2H, `uvcs_drv` on RZ/G2L and RZ/V2L). One `vspm.ko` serves all three SoCs: the RZ/V2H ISU behaviour is selected at run time from the machine compatible `renesas,r9a09g057`. The V2H layer depends on the RZ/G2L / RZ/V2L layer, because it changes how that stack is installed.
+
+Known limits:
+
+- `Codec_Bin.bin` is installed to `/boot` by `drp-fw`. U-Boot has to preload it into the DRP codec region reserved in the device tree (`0xC7D00000`): this is the `codec_load` command in `recipes-extend/uenv/files/uEnv.txt` of `meta-renesas`. Without it the DRP library prints `[ERROR] Signature do not match`.
+- The DRP kernel module of the SDK is not installed: the `rz-cmn` kernel already builds the DRP driver in (`CONFIG_DRP=y`) and a module with the same platform driver name is refused.
+- The codec modules are built for the `yocto-standard` kernel only, as the RZ/G2L modules already are.
+- `rz-codec-select` needs a writable `/usr/lib` and `/etc`.
 
 ## Build output
 

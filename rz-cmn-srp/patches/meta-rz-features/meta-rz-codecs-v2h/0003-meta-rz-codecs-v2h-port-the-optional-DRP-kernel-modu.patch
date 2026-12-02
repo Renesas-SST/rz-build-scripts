@@ -1,0 +1,123 @@
+From 45720cd99f2aa0b570c8d1711250db94793d5872 Mon Sep 17 00:00:00 2001
+From: Quoc Trinh <quoctrinh021102@gmail.com>
+Date: Fri, 27 Nov 2026 13:35:58 +0700
+Subject: [PATCH 3/5] meta-rz-codecs-v2h: port the optional DRP kernel module
+ to Linux 6.18
+
+The vendor recipe requires include/rz-modules-common.inc, which no styhead layer has. Build the module in the
+recipe work dir (the SDK recipe wrote drp.h into the shared kernel source tree). The module is NOT installed:
+the rz-cmn kernel builds the DRP driver in (CONFIG_DRP=y) and a module with the same platform driver name is
+always refused. The patch for Linux 6.18 is added by files_to_add.
+
+diff --git a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-drp/kernel-module-drp.bb b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-drp/kernel-module-drp.bb
+index 94bc0ca..534feb2 100644
+--- a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-drp/kernel-module-drp.bb
++++ b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-drp/kernel-module-drp.bb
+@@ -1,29 +1,20 @@
+-SUMMARY = "DRP driver Kernel module for Renesas RZ/V"
+-DESCRIPTION = "${SUMMARY}"
++SUMMARY = "DRP driver kernel module for Renesas RZ/V2H"
++DESCRIPTION = "${SUMMARY} (SDK 1.40 rel.1). Optional and NOT installed by this layer: the rz-cmn kernel builds the DRP driver \
++in (CONFIG_DRP=y, 1.00 rel.3, same UAPI), and a module with the same platform driver name cannot register. \
++Use it only with a kernel that has no CONFIG_DRP."
+ LICENSE = "GPL-2.0-WITH-Linux-syscall-note"
+ LIC_FILES_CHKSUM = "file://COPYING;md5=6bc538ed5bd9a7fc9398086aedcd7e46"
+ NO_GENERIC_LICENSE[GPL-2.0-WITH-Linux-syscall-note] = "COPYING"
+-COPY_LIC_MANIFEST = "1"
+-COPY_LIC_DIRS = "1"
+-LICENSE_CREATE_PACKAGE = "1"
+ 
+ inherit module
+-require include/rz-modules-common.inc
+ 
+-PN = "kernel-module-drp"
+ PV = "1.4.0"
+ PR = "r0"
+-S = "${WORKDIR}"
+-
+-DEVICE_NAME=""
+-DEVICE_NAME:rzv2h-family = "RZV2H"
+-DEVICE_NAME:rzv2n-family = "RZV2N"
+-
+-SRC_URI:append:rzv2h-family = "file://drivers/drp/Makefile-RZV2H"
+-SRC_URI:append:rzv2n-family = "file://drivers/drp/Makefile-RZV2N"
+ 
+ SRC_URI = " \
+-    file://COPYING;md5sum=6bc538ed5bd9a7fc9398086aedcd7e46 \
++    file://COPYING \
++    file://drivers/drp/Makefile-RZV2H \
++    file://drivers/drp/Makefile-RZV2N \
+     file://drivers/drp/drp-core.c \
+     file://drivers/drp/drp-core.h \
+     file://drivers/drp/drp-if.c \
+@@ -32,34 +23,30 @@ SRC_URI = " \
+     file://drivers/drp/lock_drp.h \
+     file://include/linux/drp.h \
+     file://include/uapi/linux/drp.h \
++    file://0002-drp-support-Linux-6.18-and-private-headers.patch \
+ "
+ 
+-# Build Memory Manager kernel module without suffix
+-KERNEL_MODULE_PACKAGE_SUFFIX = ""
++S = "${UNPACKDIR}"
++B = "${S}/drivers/drp"
+ 
+-do_compile() {
+-    install -d ${KERNELSRC}/drivers/drp
+-    install -m 0644 ${S}/drivers/drp/Makefile-${DEVICE_NAME}  ${S}/drivers/drp/Makefile
++KERNEL_MODULE_PACKAGE_SUFFIX = ""
+ 
+-    # Install header file to workspace
+-    install -d ${KERNELSRC}/include/linux
+-    install -m 0644 ${S}/include/linux/drp.h  ${KERNELSRC}/include/linux
+-    install -d ${KERNELSRC}/include/uapi/linux
+-    install -m 0644 ${S}/include/uapi/linux/drp.h ${KERNELSRC}/include/uapi/linux
++do_configure[noexec] = "1"
+ 
+-    oe_runmake -C ${S}/drivers/drp
++do_compile() {
++    install -m 0644 ${S}/drivers/drp/Makefile-RZV2H ${B}/Makefile
++    # Build only inside the recipe work dir. Nothing is installed into the shared
++    # kernel source tree (the SDK recipe wrote drp.h there, which pollutes it).
++    oe_runmake -C ${STAGING_KERNEL_DIR} O=${STAGING_KERNEL_BUILDDIR} M=${B} \
++        KERNEL_SRC=${STAGING_KERNEL_DIR} CC="${KERNEL_CC}" LD="${KERNEL_LD}" \
++        KCFLAGS='-ffile-prefix-map=${STAGING_KERNEL_DIR}=/usr/src/kernel' modules
+ }
+ 
+ do_install() {
+-    # Create destination directories
+-    install -d ${D}/${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
+-    install -d ${D}/${includedir}/linux/
+-
+-    # Install kernel module
+-    install -m 0644 ${S}/drivers/drp/drp.ko ${D}/${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
+-
+-    # Install header file for Cross Compiler
+-    install -m 0644 ${S}/include/uapi/linux/drp.h ${D}/${includedir}/linux/
++    install -d ${D}${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
++    install -m 0644 ${B}/drp.ko ${D}${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/
++    install -d ${D}${includedir}/linux
++    install -m 0644 ${S}/include/uapi/linux/drp.h ${D}${includedir}/linux/
+ }
+ 
+ PACKAGES = " \
+@@ -68,17 +55,7 @@ PACKAGES = " \
+     ${PN}-dbg \
+ "
+ 
+-# The list of directories or files that are placed in packages.
+-FILES:${PN} = " \
+-    ${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/drp.ko \
+-"
+-
+-FILES:${PN}-dev += " \
+-    ${includedir}/linux/drp.h \
+-"
+-
+-RPROVIDES:${PN} += "kernel-module-drp"
+-
+-KERNEL_MODULE_AUTOLOAD = "drp"
++FILES:${PN} = "${nonarch_base_libdir}/modules/${KERNEL_VERSION}/extra/drp.ko"
++FILES:${PN}-dev = "${includedir}/linux/drp.h"
+ 
+ INSANE_SKIP:${PN}-dbg = "buildpaths"
