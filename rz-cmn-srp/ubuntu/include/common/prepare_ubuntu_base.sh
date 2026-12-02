@@ -74,13 +74,23 @@ download_ubuntu_base() {
 	# Default assign to ./ if DOWNLOAD_DIR is unset or empty
 	: "${DOWNLOAD_DIR:=./}"
 
-	# Check if there is an exisitng file of any minor version available. Skip download if the file is available.
-	EXISTING_FILE=$(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -name "$UBUNTU_BASE_FILE_PATTERN" 2>/dev/null | head -n 1)
+	# Offline fallback: when the release page could not be queried (empty
+	# UBUNTU_LATEST_IMAGE), use the newest archive already present in DOWNLOAD_DIR
+	# that matches UBUNTU_BASE_FILE_PATTERN. unpack_ubuntu_base uses the same name.
+	if [ -z "$UBUNTU_LATEST_IMAGE" ]; then
+		cached_image=$(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -name "$UBUNTU_BASE_FILE_PATTERN" 2>/dev/null | sort -V | tail -n 1)
+		if [ -n "$cached_image" ]; then
+			echo "Could not read the Ubuntu release page, using the cached image: $cached_image"
+			UBUNTU_LATEST_IMAGE=$(basename "$cached_image")
+		fi
+	fi
 
-	if [ -n "$EXISTING_FILE" ]; then
-		echo "Found pre-downloaded image in $DOWNLOAD_DIR:"
-		echo "$EXISTING_FILE"
-		LOCAL_FILE="$EXISTING_FILE"
+	# Check if the exact latest version is already downloaded. Skip download only if it matches.
+	LOCAL_FILE="${DOWNLOAD_DIR}/${UBUNTU_LATEST_IMAGE}"
+
+	if [ -f "$LOCAL_FILE" ]; then
+		echo "Found latest image already downloaded:"
+		echo "$LOCAL_FILE"
 	else
 		LOCAL_FILE="${DOWNLOAD_DIR}/${UBUNTU_LATEST_IMAGE}"
 		echo "Downloading image: $DOWNLOAD_URL"

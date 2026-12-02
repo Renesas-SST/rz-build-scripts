@@ -1,0 +1,4 @@
+# dma-buf heaps (/dev/dma_heap/*): default is root:root 0600; grant the
+# render group rw like the GPU render node so ordinary GUI sessions can
+# allocate.
+SUBSYSTEM=="dma_heap", GROUP="render", MODE="0660"

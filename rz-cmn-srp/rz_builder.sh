@@ -919,9 +919,8 @@ build_sdk() {
 			# If IMAGE is set to 'all-supported-images', build SDK for all images
 			echo "Building SDK for all supported images..."
 
-			# Iterate over all values in the JSON for given key 'yocto'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t yocto_images < <(${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${yocto_images[@]}"; do
 				log_info "Now building SDK for '${img}'"
 				MACHINE=${MACHINE} bitbake ${img} -c populate_sdk_ext
 			done
@@ -946,9 +945,8 @@ build_sdk() {
 			# If IMAGE is set to 'all-yocto-images', build SDK for all images
 			log_info "Building SDK for all supported 'yocto' images..."
 
-			# Iterate over all values in the JSON for given key 'yocto'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t yocto_images < <(${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${yocto_images[@]}"; do
 				log_info "Now building SDK for '${img}'"
 				MACHINE=${MACHINE} bitbake "${img}" -c populate_sdk_ext
 			done
@@ -963,7 +961,8 @@ build_sdk() {
 
 			# Logic to check for individual yocto or ubuntu image and build only that image
 			# Method: Find keys where the target value exists in the array and then use it to setup bitbake command
-			${JQ} -r --arg value "${IMAGE}" '.images | to_entries | map(select(.value | index($value) != null)) | .[].key' "${CONFIG_JSON}" | while IFS= read -r entry; do
+			mapfile -t image_types < <(${JQ} -r --arg value "${IMAGE}" '.images | to_entries | map(select(.value | index($value) != null)) | .[].key' "${CONFIG_JSON}")
+			for entry in "${image_types[@]}"; do
 				if [ "${entry}" = "yocto" ]; then
 					log_info "Building SDK for ${IMAGE}"
 					MACHINE=${MACHINE} bitbake "${IMAGE}" -c populate_sdk_ext
@@ -1004,32 +1003,34 @@ build() {
 			# If IMAGE is set to 'all-yocto-images', build all images
 			log_info "Building all supported 'yocto' images..."
 
-			# Iterate over all values in the JSON for given key 'yocto'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t yocto_images < <(${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${yocto_images[@]}"; do
 				log_info "Now building '${img}'"
 				MACHINE=${MACHINE} bitbake ${img}
 			done
 
 			log_info "Building all supported 'ubuntu' images..."
 
-			# Iterate over all values in the JSON for given key 'yocto'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "ubuntu" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t ubuntu_images < <(${JQ} -r --arg key "ubuntu" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${ubuntu_images[@]}"; do
 				log_info "Building ${img} now..."
 
 				# Build prerequisite artifacts for the Ubuntu image
 				MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-				# Navigate back to workspace
-				cd ${WORKSPACE}
+				# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+				# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+				# </dev/null stops sudo/bash from consuming the stdin of the caller.
+				(
+					cd "${WORKSPACE}" || exit 1
 
-				# Call Ubuntu build function to build ubuntu image
-				sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-					. ubuntu/setup_ubuntu_environment.sh
-					check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-					run_ubuntu_build "${IMAGE}"
-				'
+					# Call Ubuntu build function to build ubuntu image
+					sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+						. ubuntu/setup_ubuntu_environment.sh
+						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+						run_ubuntu_build "${IMAGE}"
+					' </dev/null
+				)
 
 				log_info "Finished building ${img}"
 			done
@@ -1042,23 +1043,26 @@ build() {
 			# If IMAGE is set to 'all-ubuntu-images', build all images
 			log_info "Building all supported 'ubuntu' images..."
 
-			# Iterate over all values in the JSON for given key 'ubuntu'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "ubuntu" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t ubuntu_images < <(${JQ} -r --arg key "ubuntu" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${ubuntu_images[@]}"; do
 				log_info "Building ${img} now..."
 
 				# Build prerequisite artifacts for the Ubuntu image
 				MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-				# Navigate back to workspace
-				cd ${WORKSPACE}
+				# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+				# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+				# </dev/null stops sudo/bash from consuming the stdin of the caller.
+				(
+					cd "${WORKSPACE}" || exit 1
 
-				# Call Ubuntu build function to build ubuntu image
-				sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-					. ubuntu/setup_ubuntu_environment.sh
-					check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-					run_ubuntu_build "${IMAGE}"
-				'
+					# Call Ubuntu build function to build ubuntu image
+					sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+						. ubuntu/setup_ubuntu_environment.sh
+						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+						run_ubuntu_build "${IMAGE}"
+					' </dev/null
+				)
 
 				log_info "Finished building ${img}"
 			done
@@ -1070,9 +1074,8 @@ build() {
 			# If IMAGE is set to 'all-yocto-images', build all images
 			log_info "Building all supported 'yocto' images..."
 
-			# Iterate over all values in the JSON for given key 'yocto'
-			# Extract and iterate through the JSON array for the given key
-			${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}" | while IFS= read -r img; do
+			mapfile -t yocto_images < <(${JQ} -r --arg key "yocto" '.images | .[$key][]' "${CONFIG_JSON}")
+			for img in "${yocto_images[@]}"; do
 				log_info "Now building '${img}'"
 				MACHINE=${MACHINE} bitbake "${img}"
 			done
@@ -1087,7 +1090,8 @@ build() {
 
 			# Logic to check for individual yocto or ubuntu image and build only that image
 			# Method: Find keys where the target value exists in the array and then use it to setup bitbake command
-			${JQ} -r --arg value "${IMAGE}" '.images | to_entries | map(select(.value | index($value) != null)) | .[].key' "${CONFIG_JSON}" | while IFS= read -r entry; do
+			mapfile -t image_types < <(${JQ} -r --arg value "${IMAGE}" '.images | to_entries | map(select(.value | index($value) != null)) | .[].key' "${CONFIG_JSON}")
+			for entry in "${image_types[@]}"; do
 				if [ "${entry}" = "yocto" ]; then
 					log_info "Building ${IMAGE} for ${entry}"
 					MACHINE=${MACHINE} bitbake "${IMAGE}"
@@ -1098,15 +1102,19 @@ build() {
 					# Build prerequisite artifacts for the Ubuntu image
 					MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-					# Navigate back to workspace
-					cd ${WORKSPACE}
+					# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+					# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+					# </dev/null stops sudo/bash from consuming the stdin of the caller.
+					(
+						cd "${WORKSPACE}" || exit 1
 
-					# Call Ubuntu build function to build ubuntu image
-					sudo MACHINE="${MACHINE}" IMAGE="${IMAGE}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-						. ubuntu/setup_ubuntu_environment.sh
-						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-						run_ubuntu_build "${IMAGE}"
-					'
+						# Call Ubuntu build function to build ubuntu image
+						sudo MACHINE="${MACHINE}" IMAGE="${IMAGE}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+							. ubuntu/setup_ubuntu_environment.sh
+							check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+							run_ubuntu_build "${IMAGE}"
+						' </dev/null
+					)
 					log_info "Finished building ${IMAGE}"
 				else
 					echo "Unidentified entry : ${entry}. skipping."
