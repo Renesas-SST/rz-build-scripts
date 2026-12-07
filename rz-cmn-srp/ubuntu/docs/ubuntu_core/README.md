@@ -5,9 +5,9 @@ The following sections will describe how to build this custom Ubuntu Core image 
 
 ## Status
 
-This is a Custom Ubuntu Core release of the RZ development product for **RZ/G2L-SBC**, **RZ/G2L-EVK**, **RZ/V2L-EVK** and **RZ/V2H-EVK**.
+This is a Custom Ubuntu Core release of the RZ development product for **RZ/G2L-SBC**, **RZ/G2L-EVK**, **RZ/V2L-EVK**, **RZ/V2H-EVK** and **Sparrow Hawk (R-Car V4H SBC)**.
 
-This release targets the Renesas RZ/G2L, RZ/V2L, and RZ/V2H-EVK development products. It provides a comprehensive Linux BSP (Board Support Package) with various features and tools for developing embedded applications on the supported Renesas boards.
+This release targets the Renesas RZ/G2L, RZ/V2L, and RZ/V2H-EVK development products and the Sparrow Hawk (R-Car V4H SBC) board. It provides a comprehensive Linux BSP (Board Support Package) with various features and tools for developing embedded applications on the supported Renesas boards.
 
 **Key Features (Common to most boards unless specified):**
 
@@ -53,6 +53,7 @@ The `config.ini` file is used for configuring the script that builds an Ubuntu i
 - **IS_WESTON_ENABLE**: Set to 0 to disable the Weston compositor.
 - **USERNAME**: The default username for logging into the system (e.g., "root"). This account is used for user login during system access.
 - **PASSWORD**: The password associated with the default USERNAME (e.g., "1"). This password is required to authenticate the user during login.
+- **V4H_BUILD**: Controls the R-Car V4H specific steps for Sparrow Hawk (R-Car V4H SBC) (PCIe firmware, PowerVR runtime, libcamera, libpisp, QoS). `auto` (default) treats the build as V4H when a V4H device tree is found in the Yocto rootfs, `1` always, `0` never. A failing V4H step stops a V4H build and is only a warning on other boards.
 
 > :memo: **Note:** Host PC with Ubuntu 24.04 is recommended for the build. Prepare environment for building package and local build environment.
 

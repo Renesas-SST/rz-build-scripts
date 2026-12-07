@@ -1,8 +1,8 @@
 #!/bin/bash
 # --------------------------------------------------------------------------#
 # Description:
-# Copy RCar Gen4 PCIe firmware from Yocto rootfs to Ubuntu rootfs.
-# This firmware is required for PCIe device support on RCar V4H (Sparrow Hawk).
+# Copy R-Car Gen4 PCIe firmware from Yocto rootfs to Ubuntu rootfs.
+# This firmware is required for PCIe device support on Sparrow Hawk (R-Car V4H SBC).
 # --------------------------------------------------------------------------#
 
 install_v4h_pcie_firmware() {
@@ -47,7 +47,7 @@ install_v4h_pcie_firmware() {
 		fi
 	}
 
-	# Copy PCIe firmware files from RCAR_V4H_UBUNTU_COPY_ANALYSIS.md
+	# Copy the Sparrow Hawk PCIe PHY firmware and its licence file
 	copy_firmware_file "/lib/firmware/rcar_gen4_pcie.bin" "${ubuntu_rootfs}/lib/firmware"
 	copy_firmware_file "/lib/firmware/LICENCE.r8a779g_pcie_phy" "${ubuntu_rootfs}/lib/firmware"
 	copy_firmware_file "/lib/firmware/ap1302_ar1335_single_fw.bin" "${ubuntu_rootfs}/lib/firmware"

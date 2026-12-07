@@ -44,7 +44,7 @@ source_env(){
 . ${SCRIPT_DIR}/include/common/allow_empty_password.sh
 . ${SCRIPT_DIR}/include/common/prepare_env_rootfs.sh
 
-# Load V4H support scripts (RCar V4H Sparrow Hawk board)
+# Load V4H support scripts (Sparrow Hawk (R-Car V4H SBC) board)
 . ${SCRIPT_DIR}/include/common/install_v4h_pcie_firmware.sh
 . ${SCRIPT_DIR}/include/common/install_powervr_graphics.sh
 . ${SCRIPT_DIR}/include/common/setup_libdrm_pvr.sh
@@ -209,7 +209,7 @@ main_ubuntu_core(){
 		exit 1
 	fi
 
-	log_info "Installing V4H board support..."
+	log_info "Installing Sparrow Hawk (R-Car V4H SBC) board support..."
 	install_v4h_pcie_firmware "artifacts_rootfs_source" "rootfs"
 	v4h_step_result $? "install_v4h_pcie_firmware" "artifacts_rootfs_source"
 
@@ -379,7 +379,7 @@ main_ubuntu_gnome(){
 		exit 1
 	fi
 
-	log_info "Installing V4H board support..."
+	log_info "Installing Sparrow Hawk (R-Car V4H SBC) board support..."
 	install_v4h_pcie_firmware "artifacts_rootfs_source" "rootfs"
 	v4h_step_result $? "install_v4h_pcie_firmware" "artifacts_rootfs_source"
 
@@ -578,7 +578,7 @@ main_ubuntu_lxde(){
 			exit 1
 	fi
 
-	log_info "Installing V4H board support for LXDE..."
+	log_info "Installing Sparrow Hawk (R-Car V4H SBC) board support for LXDE..."
 	install_v4h_pcie_firmware "rootfs_qt" "rootfs"
 	v4h_step_result $? "install_v4h_pcie_firmware" "rootfs_qt"
 
