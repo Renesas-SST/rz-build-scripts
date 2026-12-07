@@ -594,6 +594,11 @@ main_ubuntu_lxde(){
 	install_libcamera "rootfs_qt" "rootfs"
 	v4h_step_result $? "install_libcamera" "rootfs_qt"
 
+	# libcamera GStreamer plugin and cam tool (LXDE only; the GStreamer core
+	# and the other plugins come from the Ubuntu packages)
+	install_libcamera_userspace "rootfs_qt" "rootfs"
+	v4h_step_result $? "install_libcamera_userspace" "rootfs_qt"
+
 	install_libpisp "rootfs_qt" "rootfs"
 	v4h_step_result $? "install_libpisp" "rootfs_qt"
 
@@ -632,6 +637,12 @@ main_ubuntu_lxde(){
 	if [ $? -eq 1 ]; then
 		echo "apt_audio_video failed."
 		exit 1
+	fi
+
+	# Check that cam and the libcamera GStreamer plugin have all their libraries
+	verify_libcamera_userspace "rootfs"
+	if [ $? -eq 1 ]; then
+		log_warning "verify_libcamera_userspace reported missing items."
 	fi
 
 	# Install opencva
