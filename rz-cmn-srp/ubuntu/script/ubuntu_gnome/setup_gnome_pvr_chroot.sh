@@ -1,6 +1,6 @@
 #!/bin/bash
 ##############################################################################
-# Install the minimal GNOME desktop with PowerVR GPU acceleration on V4H.
+# Install the minimal GNOME desktop with PowerVR GPU acceleration on Sparrow Hawk (R-Car V4H SBC).
 # Runs inside the Ubuntu chroot. Any failure aborts the script (set -e), the
 # caller must not ship an image whose GNOME desktop is only half installed.
 ##############################################################################
