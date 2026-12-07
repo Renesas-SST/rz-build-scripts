@@ -1,7 +1,7 @@
 #!/bin/bash
 # --------------------------------------------------------------------------#
 # Description:
-# Master orchestrator for PowerVR graphics stack installation on V4H.
+# Master orchestrator for PowerVR graphics stack installation on Sparrow Hawk (R-Car V4H SBC).
 # Copies graphics components from Yocto rootfs to Ubuntu rootfs in sequence:
 # 1. Copy PowerVR userspace libraries
 # 2. Copy libdrm with PowerVR compatibility
@@ -13,7 +13,7 @@ install_graphics_v4h() {
 	local ubuntu_rootfs="${2:-.}"
 
 	echo "=========================================="
-	echo "RCar V4H PowerVR Graphics Stack Installer"
+	echo "Sparrow Hawk (R-Car V4H SBC) PowerVR Graphics Stack Installer"
 	echo "=========================================="
 	echo "Yocto rootfs: $yocto_rootfs"
 	echo "Ubuntu rootfs: $ubuntu_rootfs"

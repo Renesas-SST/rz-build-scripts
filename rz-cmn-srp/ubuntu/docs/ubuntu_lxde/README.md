@@ -4,7 +4,7 @@ This is the quick startup guide for RZ boards to develop on Ubuntu LXDE (with De
 The following sections will describe how to build this custom Ubuntu LXDE image and set up the development environment for all supported RZ boards.
 
 ## Status
-This is a Custom Ubuntu LXDE release of the RZ development product for **RZ/G2L-SBC**, **RZ/G2L-EVK**, **RZ/V2L-EVK** and **RZ/V2H-EVK**.
+This is a Custom Ubuntu LXDE release of the RZ development product for **RZ/G2L-SBC**, **RZ/G2L-EVK**, **RZ/V2L-EVK**, **RZ/V2H-EVK** and **Sparrow Hawk (R-Car V4H SBC)**.
 
 This release provides the following features:
 
@@ -67,6 +67,7 @@ The `config.ini` file is used for configuring the script that builds an Ubuntu i
 - **IS_WESTON_ENABLE**: Set to 0 to disable Weston compositor.
 - **USERNAME**: The default username for logging into the system (e.g., "root"). This account is used for user login during system access.
 - **PASSWORD**: The password associated with the default USERNAME (e.g., "1"). This password is required to authenticate the user during login.
+- **V4H_BUILD**: Controls the R-Car V4H specific steps for Sparrow Hawk (R-Car V4H SBC) (PCIe firmware, PowerVR runtime, libcamera, libpisp, QoS). `auto` (default) treats the build as V4H when a V4H device tree is found in the Yocto rootfs, `1` always, `0` never. A failing V4H step stops a V4H build and is only a warning on other boards.
 
 > :memo: **Note:** Host PC with Ubuntu 24.04 is recommended for the build. Prepare environment for building package and local build environment.
 

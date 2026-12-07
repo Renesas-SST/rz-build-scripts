@@ -3,7 +3,7 @@
 # Description:
 # Copy Wayland/Weston and libraries from Yocto rootfs to Ubuntu rootfs.
 # Sets up Wayland client/server libraries and Weston compositor configuration
-# for PowerVR GPU rendering support on V4H.
+# for PowerVR GPU rendering support on Sparrow Hawk (R-Car V4H SBC).
 # --------------------------------------------------------------------------#
 
 setup_wayland_pvr() {
