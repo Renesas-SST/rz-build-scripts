@@ -2,7 +2,7 @@
 # --------------------------------------------------------------------------#
 # Description:
 # Copy PowerVR userspace graphics libraries from Yocto rootfs to Ubuntu rootfs.
-# These are required for PowerVR GPU rendering stack for V4H boards.
+# These are required for PowerVR GPU rendering stack for the Sparrow Hawk (R-Car V4H SBC) board.
 # Includes libraries, firmware, services, and environment configuration.
 # --------------------------------------------------------------------------#
 
@@ -148,7 +148,7 @@ install_powervr_graphics() {
 	# The apt weston package ships a weston.service with no PowerVR awareness.
 	# Replace it with the Yocto team's version, which already has
 	# Wants=/After=pvr-gfx-select.service and EnvironmentFile=-/run/pvr-gfx.env
-	# so Weston picks up LD_LIBRARY_PATH=/usr/lib/pvr automatically on V4H.
+	# so Weston picks up LD_LIBRARY_PATH=/usr/lib/pvr automatically on Sparrow Hawk (R-Car V4H SBC).
 	if [ -f "${yocto_rootfs}/usr/lib/systemd/system/weston.service" ]; then
 		mkdir -p "${ubuntu_rootfs}/usr/lib/systemd/system"
 		cp -v "${yocto_rootfs}/usr/lib/systemd/system/weston.service" "${ubuntu_rootfs}/usr/lib/systemd/system/weston.service"

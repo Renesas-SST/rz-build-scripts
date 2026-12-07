@@ -5,7 +5,7 @@ The following sections will describe how to build this custom Ubuntu GNOME image
 
 ## Status
 
-This is a Custom Ubuntu GNOME release of the Renesas development product for **R-Car V4H SBC**, **IMDT-V2H-SBC**, **RZ/V2H-EVK**, **RZ/V2H-RDK**, **RZ/G2L-100**, **RZ/G2L-EVK**, **RZ/V2L-EVK**, and **RZ/G2L-SBC**.
+This is a Custom Ubuntu GNOME release of the Renesas development product for **Sparrow Hawk (R-Car V4H SBC)**, **IMDT-V2H-SBC**, **RZ/V2H-EVK**, **RZ/V2H-RDK**, **RZ/G2L-100**, **RZ/G2L-EVK**, **RZ/V2L-EVK**, and **RZ/G2L-SBC**.
 
 This release provides a full GNOME desktop environment running on Wayland with hardware-accelerated graphics using board-specific GPU drivers. It is built on the same Ubuntu Core base, so all common features (package management, networking, SSH, Docker, etc.) are inherited.
 
@@ -226,6 +226,8 @@ GNOME uses the Mutter compositor and runs as a Wayland session. Hardware-acceler
 | RZ/G2L (rzg2l-100, rzg2l-evk, rzg2l-sbc) | Mali G31  | Open-source Mesa Panfrost driver, native OpenGL ES   |
 | RZ/V2L (rzv2l-evk)               | Mali G31           | Open-source Mesa Panfrost driver, native OpenGL ES   |
 
+In the tables of this document, `rcar-v4h-sbc` stands for the Sparrow Hawk (R-Car V4H SBC) board.
+
 ### Runtime GPU Detection
 
 The Ubuntu GNOME image uses a single rootfs that works across all supported boards. At boot time, the `has_pvr_gpu()` function checks `/sys/class/drm/card*/device/driver` for the `pvrsrvkm` driver to determine whether the board has a PowerVR GPU. GPU-specific environment variables and wrappers are configured automatically based on the detected GPU.
@@ -298,7 +300,7 @@ The measured differences should not be attributed to RAM alone. Desktop performa
 - Thermal conditions and power limits
 - Storage performance, particularly when swap is used
 
-**R-Car V4H SBC**: Achieves the highest measured score, indicating the strongest graphics performance among the evaluated platforms.
+**Sparrow Hawk (R-Car V4H SBC)**: Achieves the highest measured score, indicating the strongest graphics performance among the evaluated platforms.
 
 **IMDT-V2H-SBC and RZ/V2H Platforms**: Score approximately 275. This level is generally adequate for a usable GNOME desktop, standard desktop applications, and GUI demonstrations.
 

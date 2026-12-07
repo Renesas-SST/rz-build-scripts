@@ -1,6 +1,6 @@
 # RZ Common System Ubuntu build package
 
-This directory (ubuntu/) provides an organized framework to create Ubuntu-based images (e.g., Ubuntu Core, Ubuntu LXDE, Ubuntu GNOME) for Renesas RZ boards. The main script acts as a controller that **includes and invokes modular scripts** to perform image creation tasks.
+This directory (ubuntu/) provides an organized framework to create Ubuntu-based images (e.g., Ubuntu Core, Ubuntu LXDE, Ubuntu GNOME) for Renesas RZ boards and for the Sparrow Hawk (R-Car V4H SBC) board. The main script acts as a controller that **includes and invokes modular scripts** to perform image creation tasks.
 
 ## Top-level directory layout
 
@@ -76,3 +76,19 @@ PASSWORD=1
 > [!IMPORTANT]
 > These credentials will be used in the generated image, and are required for login..
 > Update them before the build if you require a different user or stronger security.
+
+### Sparrow Hawk (R-Car V4H SBC) components (V4H_BUILD)
+
+The Ubuntu Core, Ubuntu LXDE and Ubuntu GNOME images can be built for the Sparrow Hawk (R-Car V4H SBC) board. The steps that are specific to this board are the PCIe firmware, the PowerVR GPU runtime, libcamera, libpisp and the QoS userspace; Ubuntu GNOME also adds the PowerVR GNOME files. They are controlled by `V4H_BUILD` in `config.ini`:
+
+```shell
+V4H_BUILD="auto"
+```
+
+| Value | Meaning |
+|-------|---------|
+| `auto` (default) | The build is treated as a V4H build when a V4H device tree (`r8a779g*.dtb` or `*sparrow-hawk*.dtb`) is found under `boot/` of the Yocto rootfs |
+| `1` | Always a V4H build |
+| `0` | Never a V4H build |
+
+A failing V4H step stops the build of a V4H image, because the image would silently miss the GPU, camera or firmware support. On any other board it only prints a warning.
