@@ -1,7 +1,7 @@
 #!/bin/sh
 # GPU-aware native EGL/GLES wrapper.
 # On PowerVR (V4H): put PVR EGL ahead of Mesa for native blob performance.
-# On Panfrost/Mesa (G2L): pass through — Mesa EGL works natively.
+# On Mesa Panfrost boards (G2L): pass through — Mesa EGL works natively.
 # Installed over a binary with dpkg-divert; the real binary is "$0.real".
 
 has_pvr_gpu() {

@@ -2,7 +2,7 @@
 # GPU-aware Xwayland launcher.
 # On PowerVR (V4H): strip PVR from LD paths — PVR blob EGL crashes Xwayland;
 #   Mesa gives Xwayland stable GL. Apply zink workarounds.
-# On Panfrost/Mesa (G2L): pass through unchanged.
+# On Mesa Panfrost boards (G2L): pass through unchanged.
 # Installed as /usr/bin/Xwayland via dpkg-divert.
 
 has_pvr_gpu() {
