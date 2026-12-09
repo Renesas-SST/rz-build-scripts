@@ -74,6 +74,17 @@ download_ubuntu_base() {
 	# Default assign to ./ if DOWNLOAD_DIR is unset or empty
 	: "${DOWNLOAD_DIR:=./}"
 
+	# Offline fallback: when the release page could not be queried (empty
+	# UBUNTU_LATEST_IMAGE), use the newest archive already present in DOWNLOAD_DIR
+	# that matches UBUNTU_BASE_FILE_PATTERN. unpack_ubuntu_base uses the same name.
+	if [ -z "$UBUNTU_LATEST_IMAGE" ]; then
+		cached_image=$(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -name "$UBUNTU_BASE_FILE_PATTERN" 2>/dev/null | sort -V | tail -n 1)
+		if [ -n "$cached_image" ]; then
+			echo "Could not read the Ubuntu release page, using the cached image: $cached_image"
+			UBUNTU_LATEST_IMAGE=$(basename "$cached_image")
+		fi
+	fi
+
 	# Check if the exact latest version is already downloaded. Skip download only if it matches.
 	LOCAL_FILE="${DOWNLOAD_DIR}/${UBUNTU_LATEST_IMAGE}"
 

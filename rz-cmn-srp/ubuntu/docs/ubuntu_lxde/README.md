@@ -55,7 +55,7 @@ The `config.ini` file is used for configuring the script that builds an Ubuntu i
 - **renesas_ubuntu_input_name**: Input rootfs (contains Qt libraries, bootloader, kernel, etc. - generated from Yocto) file name.
 - **UBUNTU_BASE_URL**: The primary url to use for landing at the download page.
 - **UBUNTU_BASE_URL_FILE_PATTERN**: The regex pattern used to filter out the requisite image file from the download page.
-- **UBUNTU_BASE_FILE_PATTERN**: The file pattern used to search for local cdimage archive previously downloaded. It's passed on to a `find` command.
+- **UBUNTU_BASE_FILE_PATTERN**: The file pattern used by the offline fallback. When the release page cannot be read (`UBUNTU_LATEST_IMAGE` is empty), the newest matching archive in `DOWNLOAD_DIR` is used instead of downloading. It's passed on to a `find` command.
 - **UBUNTU_LATEST_IMAGE**: A composite variable that automatically determines the image to download from those available at release page.
 - **DOWNLOAD_DIR**: Specify the path to place the downloaded cdimage archive. DOWNLOAD_DIR can be set here but will default to './' during execution if left empty here.
 - **LOCAL_FILE**: Short hand variable that points to where the previous cdimage archive might be present.
