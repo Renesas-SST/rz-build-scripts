@@ -266,8 +266,6 @@ To perform yocto build with all RZ SOc's IP's functioning, you will need to down
 
 Once downloaded, place the zip file in the **same directory as `rz_builder.sh`** and rerun the build script — it will take care of the rest.
 
-All `RTK0EF*.zip` files are proprietary, are ignored by git and must not be committed or redistributed.
-
 ## RZ/V2H hardware codec
 
 The RZ/V2H codec layer is handled like the RZ/G2L and RZ/V2L one. `rz_builder.sh` extracts the zip, then applies the patches and files listed under `meta-rz-features` in `git_patch.json`:
@@ -293,12 +291,12 @@ Patches of `meta-rz-codecs-v2h`:
 
 The RZ/V2H and the RZ/G2L / RZ/V2L stacks use the same library SONAMEs, the same baked `/etc/omxr` path, the same module name `uvcs_drv` and the same gst-omx plugin file names, so they cannot share one layout. `rz-codec-select.service` reads the device tree compatible string at boot, points the normal paths at the stack of the SoC it runs on and loads only that SoC's `uvcs` module (`uvcs_drv_v2h` on RZ/V2H, `uvcs_drv` on RZ/G2L and RZ/V2L). One `vspm.ko` serves all three SoCs: the RZ/V2H ISU behaviour is selected at run time from the machine compatible `renesas,r9a09g057`. The V2H layer depends on the RZ/G2L / RZ/V2L layer, because it changes how that stack is installed.
 
-Known limits:
-
-- Before Linux starts, U-Boot must copy `/boot/Codec_Bin.bin` (installed by `drp-fw`) to the DRP codec memory at `0xC7D00000`. This is done by the `codec_load` command of U-Boot (`include/configs/rz-cmn_env.h`). Without it, decoding prints `[ERROR] Signature do not match`.
-- The DRP driver is built into the `rz-cmn` kernel (`CONFIG_DRP=y`). The DRP kernel module of the SDK is not used, and its recipe is masked in `layer.conf`.
-- The codec kernel modules are built for the `yocto-standard` kernel only, as the RZ/G2L modules already are.
-- `rz-codec-select` creates links in `/usr/lib` and `/etc`, so the root file system must be writable.
+> [!NOTE]
+> **System Design Implication**
+>
+> You cannot pipeline AI inference and video decoding (or AI inference and OCA, or video decoding and OCA) in parallel on the same DRP. They must be scheduled sequentially. This is the central system-level constraint when designing on the RZ/V family.
+>
+> **Note:** This constraint is documented in the OCA library manual under "DRP conflict" rather than in the datasheet, so it is easily missed during early system design.
 
 ## Build output
 
