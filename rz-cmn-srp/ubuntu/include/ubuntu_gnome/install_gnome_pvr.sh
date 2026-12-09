@@ -5,10 +5,11 @@
 #  - stage_gnome_assets: the GPU-aware wrappers, the shim libraries and the
 #    session environment (files_to_add/pvr-gnome). Needed on every board, the
 #    wrappers fall back to the stock Mesa behaviour when there is no PowerVR.
-#  - install_gnome_pvr: the PowerVR userspace (V4H only): all the PowerVR
-#    libraries and the pkg-config and OpenCL ICD files from the Yocto rootfs,
-#    the two small files of files_to_add/pvr (udev rule, pvr-run), the SONAME
-#    symlinks, the module autoload and the Vulkan ICD link.
+#  - install_gnome_pvr: the PowerVR userspace (V4H only): 16 PowerVR libraries
+#    and the pkg-config and OpenCL ICD files from the Yocto rootfs,
+#    libpvrWAYLAND_WSEGL.so.3.1.1 and the small files of files_to_add/pvr
+#    (udev rule, pvr-run), the SONAME symlinks, the module autoload and the
+#    Vulkan ICD link.
 # The chroot half is done by script/ubuntu_gnome/setup_gnome_pvr_chroot.sh.
 # --------------------------------------------------------------------------#
 
@@ -124,19 +125,20 @@ install_gnome_pvr() {
 	echo "OK: dlcsrv_REL copied from the Yocto rootfs"
 
 	# ===== (a2) Copy the OpenCL, Vulkan, GBM and Wayland PVR libraries from Yocto =====
-	# The Yocto recipes build all of them, so no copy is kept in git:
+	# The Yocto recipes build these six libraries, so no copy is kept in git:
 	#  - libPVROCL.so, libVK_IMG.so: rcar-gfx binaries (gles-user-module)
 	#  - libgbm.so, libgbm_kms.so: pvr-libgbm (MIT)
 	#  - libwayland-kms.so: pvr-wayland-kms (MIT)
-	#  - libpvrWAYLAND_WSEGL.so: pvr-wayland-wsegl (MIT)
 	#  - libkms.so: libdrm with the Add-libkms patch (MIT)
+	# Note: libpvrWAYLAND_WSEGL.so.3.1.1 (MIT) is NOT taken from Yocto because the
+	# Yocto build (ef1e31db) lacks zwp_linux_dmabuf_feedback_v1 and fails
+	# eglInitialize() with 0x3001 on GNOME/Mutter; it is staged from files_to_add/pvr.
 	echo ""
-	echo "Copying the OpenCL, Vulkan, GBM and Wayland PVR libraries from: $yocto_rootfs"
+	echo "Copying the OpenCL, Vulkan, GBM and Wayland-KMS PVR libraries from: $yocto_rootfs"
 	local yocto_files=(
 		usr/lib/pvr/libPVROCL.so
 		usr/lib/pvr/libVK_IMG.so
 		usr/lib/pvr/libgbm.so.1.0.0
-		usr/lib/pvr/libpvrWAYLAND_WSEGL.so.3.1.1
 		usr/lib/pvr/libwayland-kms.so.0.0.0
 		usr/lib/libkms.so.1.0.0
 	)
@@ -193,11 +195,15 @@ install_gnome_pvr() {
 	chmod 644 "${ubuntu_rootfs}/etc/OpenCL/vendors/IMG.icd"
 	echo "OK: egl.pc, glesv2.pc and IMG.icd created"
 
-	# ===== (a3) Copy the files that are written for this image (files_to_add/pvr) =====
+	# ===== (a3) Copy files_to_add/pvr (libpvrWAYLAND_WSEGL, udev rule, pvr-run) =====
 	echo ""
-	echo "Copying the udev rule and pvr-run from: $pvr_dir"
+	echo "Copying libpvrWAYLAND_WSEGL.so.3.1.1, udev rule and pvr-run from: $pvr_dir"
 	cp -a "${pvr_dir}"/. "${ubuntu_rootfs}/" || return 1
-	echo "OK: udev rule and pvr-run copied into Ubuntu rootfs"
+	if [ ! -f "${ubuntu_pvr}/libpvrWAYLAND_WSEGL.so.3.1.1" ]; then
+		echo "ERROR: Missing libpvrWAYLAND_WSEGL.so.3.1.1 after staging from $pvr_dir"
+		return 1
+	fi
+	echo "OK: libpvrWAYLAND_WSEGL.so.3.1.1, udev rule and pvr-run copied into Ubuntu rootfs"
 
 	# ===== (b) Create symlinks matching the deb layout =====
 	# "<link name> <target>"; a link is listed after the file it points at.
@@ -251,7 +257,7 @@ install_gnome_pvr() {
 	# ===== Summary =====
 	echo ""
 	echo "PowerVR staging summary for the GNOME desktop:"
-	echo "  base PVR: $((${#yocto_libs[@]} + ${#yocto_files[@]} + 1)) .so + dlcsrv_REL + pkg-config and OpenCL ICD files from the Yocto rootfs, udev rule and pvr-run from files_to_add/pvr"
+	echo "  base PVR: $((${#yocto_libs[@]} + ${#yocto_files[@]} + 1)) .so + dlcsrv_REL + pkg-config and OpenCL ICD files from the Yocto rootfs, libpvrWAYLAND_WSEGL.so.3.1.1, udev rule and pvr-run from files_to_add/pvr"
 	echo "  symlinks: $((${#pvr_links[@]} + ${#gbm_links[@]})) SONAME symlinks (${#pvr_links[@]} pvr/ + ${#gbm_links[@]} gbm/)"
 	echo "  module:   pvrsrvkm.conf autoload"
 	echo "  vulkan:   ICD symlink -> powervr_icd.json"
