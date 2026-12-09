@@ -1018,15 +1018,19 @@ build() {
 				# Build prerequisite artifacts for the Ubuntu image
 				MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-				# Navigate back to workspace
-				cd ${WORKSPACE}
+				# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+				# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+				# </dev/null stops sudo/bash from consuming the stdin of the caller.
+				(
+					cd "${WORKSPACE}" || exit 1
 
-				# Call Ubuntu build function to build ubuntu image
-				sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-					. ubuntu/setup_ubuntu_environment.sh
-					check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-					run_ubuntu_build "${IMAGE}"
-				'
+					# Call Ubuntu build function to build ubuntu image
+					sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+						. ubuntu/setup_ubuntu_environment.sh
+						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+						run_ubuntu_build "${IMAGE}"
+					' </dev/null
+				)
 
 				log_info "Finished building ${img}"
 			done
@@ -1046,15 +1050,19 @@ build() {
 				# Build prerequisite artifacts for the Ubuntu image
 				MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-				# Navigate back to workspace
-				cd ${WORKSPACE}
+				# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+				# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+				# </dev/null stops sudo/bash from consuming the stdin of the caller.
+				(
+					cd "${WORKSPACE}" || exit 1
 
-				# Call Ubuntu build function to build ubuntu image
-				sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-					. ubuntu/setup_ubuntu_environment.sh
-					check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-					run_ubuntu_build "${IMAGE}"
-				'
+					# Call Ubuntu build function to build ubuntu image
+					sudo MACHINE="${MACHINE}" IMAGE="${img}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+						. ubuntu/setup_ubuntu_environment.sh
+						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+						run_ubuntu_build "${IMAGE}"
+					' </dev/null
+				)
 
 				log_info "Finished building ${img}"
 			done
@@ -1094,15 +1102,19 @@ build() {
 					# Build prerequisite artifacts for the Ubuntu image
 					MACHINE=${MACHINE} DISTRO=ubuntu-tiny bitbake renesas-ubuntu
 
-					# Navigate back to workspace
-					cd ${WORKSPACE}
+					# Run the Ubuntu build from the workspace in a subshell so the cwd of the
+					# caller (the Yocto build dir, needed by the next bitbake call) is kept.
+					# </dev/null stops sudo/bash from consuming the stdin of the caller.
+					(
+						cd "${WORKSPACE}" || exit 1
 
-					# Call Ubuntu build function to build ubuntu image
-					sudo MACHINE="${MACHINE}" IMAGE="${IMAGE}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
-						. ubuntu/setup_ubuntu_environment.sh
-						check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
-						run_ubuntu_build "${IMAGE}"
-					'
+						# Call Ubuntu build function to build ubuntu image
+						sudo MACHINE="${MACHINE}" IMAGE="${IMAGE}" RZ_TARGET_DIR="$RZ_TARGET_DIR" bash -c '
+							. ubuntu/setup_ubuntu_environment.sh
+							check_yocto_artifacts "${RZ_TARGET_DIR}/build/tmp/deploy/images/${MACHINE}/target/images/rootfs"
+							run_ubuntu_build "${IMAGE}"
+						' </dev/null
+					)
 					log_info "Finished building ${IMAGE}"
 				else
 					echo "Unidentified entry : ${entry}. skipping."
