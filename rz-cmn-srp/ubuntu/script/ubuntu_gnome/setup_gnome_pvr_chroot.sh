@@ -1,9 +1,14 @@
 #!/bin/bash
 ##############################################################################
 # Install the minimal GNOME desktop with PowerVR GPU acceleration on V4H.
+# Runs inside the Ubuntu chroot. Any failure aborts the script (set -e), the
+# caller must not ship an image whose GNOME desktop is only half installed.
 ##############################################################################
 
-exec > >(tee /tmp/setup_gnome_pvr_chroot.log) 2>&1
+set -e
+
+LOG=/tmp/setup_gnome_pvr_chroot.log
+exec > >(tee "$LOG") 2>&1
 set -x
 
 WRAP=/usr/share/pvr-gnome
@@ -12,7 +17,7 @@ WRAP=/usr/share/pvr-gnome
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef \
-    gdm3 xorg gnome-shell ubuntu-session gnome-session gnome-control-center \
+    gdm3 xorg xwayland gnome-shell ubuntu-session gnome-session gnome-control-center \
     gnome-settings-daemon nautilus gnome-shell-extension-desktop-icons-ng \
     gnome-shell-extension-ubuntu-dock network-manager-gnome pipewire-pulse \
     wireplumber gnome-terminal yaru-theme-gtk yaru-theme-icon yaru-theme-sound \
@@ -34,7 +39,7 @@ divert_install() {
     # divert_install <target> <real-name> <wrapper>
     target="$1"; real="$2"; wrapper="$3"
     if [ ! -f "$wrapper" ]; then
-        echo "ERROR: wrapper not found: $wrapper (skipping divert of $target)"
+        echo "ERROR: wrapper not found: $wrapper (cannot divert $target)"
         return 1
     fi
     if ! dpkg-divert --list "$target" | grep -q .; then
@@ -58,6 +63,8 @@ apply_gdm_bits() {
     fi
 }
 
+# The wrappers below are optional: they are only installed when the
+# application is present in the image.
 apply_ros_bits() {
     for distro in /opt/ros/*; do
         for target in "$distro/bin/rviz2" "$distro/lib/rviz2/rviz2"; do
@@ -90,7 +97,7 @@ apply_native_gles_bits() {
     done
 }
 
-# Core GNOME diversions (postinst "configure")
+# Core GNOME diversions (postinst "configure"): a failure here is fatal
 divert_install /usr/bin/gnome-shell /usr/bin/gnome-shell.real \
     "$WRAP/gnome-shell-wrapper"
 divert_install /usr/bin/Xwayland /usr/bin/Xwayland.real \
@@ -110,4 +117,17 @@ ldconfig
 
 chmod 1777 /tmp
 
+# The diverted binaries must exist, otherwise the wrappers exec into nothing
+for real in /usr/bin/gnome-shell.real /usr/bin/Xwayland.real \
+    /usr/libexec/gnome-control-center-print-renderer.real; do
+    if [ ! -x "$real" ]; then
+        echo "ERROR: $real is missing after the diversion"
+        exit 1
+    fi
+done
+
+# Success: do not leave the log in the image (it stays in /tmp on failure)
+set +x
+exec >&- 2>&-
+rm -f "$LOG"
 exit 0
