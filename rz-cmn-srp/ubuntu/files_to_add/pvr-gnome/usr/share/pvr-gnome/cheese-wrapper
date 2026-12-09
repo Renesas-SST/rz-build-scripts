@@ -2,7 +2,7 @@
 # GPU-aware cheese launcher.
 # On PowerVR (V4H): force software rendering — clutter-gst viewfinder presents
 #   black on Mesa zink over the PVR Vulkan ICD.
-# On Panfrost/Mesa (G2L): pass through — Mesa renders correctly.
+# On Mesa Panfrost boards (G2L): pass through — Mesa renders correctly.
 # Installed over /usr/bin/cheese via dpkg-divert; the real binary is "$0.real".
 
 has_pvr_gpu() {

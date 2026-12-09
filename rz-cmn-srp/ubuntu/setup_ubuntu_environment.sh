@@ -27,6 +27,7 @@ source_env(){
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_env.sh
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_rootfs.sh
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_conf.sh
+		. ${SCRIPT_DIR}/include/ubuntu_gnome/install_gnome_pvr.sh
 	else
 		echo "Invalid value passed for UBUNTU_TYPE . Set UBUNTU_TYPE to proper value (CORE / LXDE / GNOME) in config.ini file."
 		exit 1
@@ -51,7 +52,6 @@ source_env(){
 . ${SCRIPT_DIR}/include/common/install_libcamera.sh
 . ${SCRIPT_DIR}/include/common/install_libpisp.sh
 . ${SCRIPT_DIR}/include/common/install_qos_userspace.sh
-. ${SCRIPT_DIR}/include/common/install_gnome_pvr.sh
 . ${SCRIPT_DIR}/script/common/install_graphics_v4h.sh
 
 #---------------------------Log helper functions--------------------------------
@@ -402,13 +402,35 @@ main_ubuntu_gnome(){
 	v4h_step_result $? "install_qos_userspace" "artifacts_rootfs_source"
 
 	log_info "Installing GNOME desktop with PowerVR acceleration..."
-	install_gnome_pvr "artifacts_rootfs_source" "rootfs" \
-		"${SCRIPT_DIR}/files_to_add/pvr-gnome" "${SCRIPT_DIR}/files_to_add/pvr"
+	# GPU-aware wrappers: needed on every board (pass-through without PowerVR)
+	stage_gnome_assets "rootfs" "${SCRIPT_DIR}/files_to_add/pvr-gnome"
+	if [ $? -eq 1 ]; then
+		echo "stage_gnome_assets failed."
+		exit 1
+	fi
+
+	# PowerVR userspace: required on V4H only
+	install_gnome_pvr "artifacts_rootfs_source" "rootfs" "${SCRIPT_DIR}/files_to_add/pvr"
 	v4h_step_result $? "install_gnome_pvr" "artifacts_rootfs_source"
 
-	chroot_run_1_script ${UBUNTU_COMMON_SCRIPT_PATH} "setup_gnome_pvr_chroot.sh"
+	chroot_run_1_script ${UBUNTU_GNOME_SCRIPT_PATH} "setup_gnome_pvr_chroot.sh"
 	if [ $? -eq 1 ]; then
 		echo "setup_gnome_pvr_chroot failed."
+		exit 1
+	fi
+
+	# The GNOME session is unusable without these, do not ship the image without them
+	for required in usr/bin/gnome-shell.real usr/bin/Xwayland.real usr/sbin/gdm3; do
+		if [ ! -e "rootfs/${required}" ]; then
+			log_error "GNOME install check failed: rootfs/${required} is missing."
+			exit 1
+		fi
+	done
+
+	# Optional GDM automatic login (GNOME_AUTOLOGIN in config.ini)
+	set_gdm_autologin
+	if [ $? -eq 1 ]; then
+		echo "set_gdm_autologin failed."
 		exit 1
 	fi
 

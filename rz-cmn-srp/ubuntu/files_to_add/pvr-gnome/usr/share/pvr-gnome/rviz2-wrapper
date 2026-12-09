@@ -2,7 +2,7 @@
 # GPU-aware rviz2 launcher.
 # On PowerVR (V4H): preload librviz-nomsaa.so — MSAA GLX drawables present
 #   black on Mesa zink and rviz2 hard-codes FSAA 4.
-# On Panfrost/Mesa (G2L): pass through — MSAA works on Mesa.
+# On Mesa Panfrost boards (G2L): pass through — MSAA works on Mesa.
 # Installed over /opt/ros/<distro>/bin/rviz2 via dpkg-divert;
 # the real binary is "$0.real".
 
