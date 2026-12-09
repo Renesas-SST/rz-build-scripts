@@ -13,7 +13,7 @@ This release provides a full GNOME desktop environment running on Wayland with h
 
 * GNOME desktop environment running on Wayland
 * GDM3 display manager for login and session handling
-* Hardware-accelerated graphics using board-specific GPU drivers (PowerVR or Mali Panfrost)
+* Hardware-accelerated graphics using board-specific GPU drivers (PowerVR or Mesa Panfrost)
 * Runtime GPU detection — a single image works across all supported boards
 * Standard GNOME desktop applications (Nautilus file manager, GNOME Terminal, Settings)
 * PipeWire audio routing with WirePlumber session management
@@ -37,7 +37,7 @@ This release provides a full GNOME desktop environment running on Wayland with h
 **Typical Use Cases:**
 
 * Development and evaluation during Renesas SoC bring-up
-* GUI application demonstrations, including ROS 2, rviz2, Foxglove Studio, and Chromium
+* GUI application demonstrations. ROS 2, rviz2, Foxglove Studio, Chromium and cheese are not installed by this build; when one of them is already present in the rootfs at build time (rviz2, Foxglove Studio, cheese) the GPU wrapper is applied, and `/etc/chromium.d/powervr-gpu` gives Chromium the PowerVR flags
 * Rapid prototyping using standard Ubuntu desktop tools
 * Customer demonstrations and trade-show displays
 * AI and DRP-AI inference visualization alongside DNN workloads
@@ -73,6 +73,10 @@ The `config.ini` file is used for configuring the script that builds an Ubuntu i
 - **IS_WESTON_ENABLE**: Set to 0 to disable the Weston compositor.
 - **USERNAME**: The default username for logging into the system (e.g., "rz"). This account is used for user login during system access. GNOME cannot run as root, so a non-root user is required.
 - **PASSWORD**: The password associated with the default USERNAME (e.g., "1"). This password is required to authenticate the user during login.
+- **GNOME_AUTOLOGIN**: Set to 1 to log `USERNAME` in automatically at boot (GDM automatic login). Default is 0 and the GDM login screen is shown.
+- **V4H_BUILD**: Controls the R-Car V4H specific steps (PCIe firmware, PowerVR runtime, libcamera, libpisp, QoS, GNOME PowerVR files). `auto` (default) treats the build as V4H when a V4H device tree is found in the Yocto rootfs, `1` always, `0` never. A failing V4H step stops a V4H build and is only a warning on other boards.
+
+> :warning: **Security note:** as for ubuntu-core, the `root` account has no password and, when `SSH_NO_PASS_LOGIN` is 1 (default), `USERNAME` has an empty password, is in the `sudo` group and can log in over SSH without a password. This is meant for development images; set `SSH_NO_PASS_LOGIN=0` and a `PASSWORD` for anything else.
 
 > :memo: **Note:** Host PC with Ubuntu 24.04 is recommended for the build. Prepare environment for building package and local build environment.
 
@@ -190,7 +194,7 @@ The Ubuntu stage:
 - Creates an Ubuntu 24.04 ARM64 root filesystem
 - Runs package installation inside a QEMU-based ARM64 chroot
 - Installs GNOME and desktop components
-- Stages the board-specific GPU driver stack (PowerVR runtime files from `files_to_add/`)
+- Stages the board-specific GPU driver stack (PowerVR libraries from the Yocto rootfs, the GNOME wrappers and helper files from `files_to_add/`)
 - Produces a flashable WIC image
 
 ### Other Image Variants
@@ -217,7 +221,7 @@ GNOME uses the Mutter compositor and runs as a Wayland session. Hardware-acceler
 | **Platform**                      | **GPU**            | **Driver**                                          |
 |-----------------------------------|--------------------|-----------------------------------------------------|
 | R-Car V4H (rcar-v4h-sbc)         | PowerVR GSX        | PowerVR graphics driver with Vulkan-backed rendering |
-| IMDT-V2H (imdt-v2h-sbc)          | PowerVR GSX        | PowerVR with Zink/Vulkan translation layer           |
+| IMDT-V2H (imdt-v2h-sbc)          | Mali G31           | Open-source Mesa Panfrost driver, native OpenGL ES   |
 | RZ/V2H (rzv2h-evk, rzv2h-rdk)    | Mali G31           | Open-source Mesa Panfrost driver, native OpenGL ES   |
 | RZ/G2L (rzg2l-100, rzg2l-evk, rzg2l-sbc) | Mali G31  | Open-source Mesa Panfrost driver, native OpenGL ES   |
 | RZ/V2L (rzv2l-evk)               | Mali G31           | Open-source Mesa Panfrost driver, native OpenGL ES   |
@@ -227,7 +231,7 @@ GNOME uses the Mutter compositor and runs as a Wayland session. Hardware-acceler
 The Ubuntu GNOME image uses a single rootfs that works across all supported boards. At boot time, the `has_pvr_gpu()` function checks `/sys/class/drm/card*/device/driver` for the `pvrsrvkm` driver to determine whether the board has a PowerVR GPU. GPU-specific environment variables and wrappers are configured automatically based on the detected GPU.
 
 The `files_to_add/` directory contains the runtime files staged into the rootfs:
-- **`pvr/`** — PowerVR base runtime: Vulkan ICD, OpenCL, EGL/GLES libraries, udev rules, GBM backend
+- **`pvr/`** — the udev rule for `/dev/dma_heap/*` and the `pvr-run` helper. The PowerVR libraries (EGL/GLES, OpenCL, Vulkan, GBM and Wayland), their pkg-config files and the OpenCL and Vulkan ICD files are not kept in git: the build copies them from the Yocto rootfs (`/usr/lib/pvr`, `/usr/lib/libkms.so.1.0.0`, `/usr/share/pvr`), so the Yocto image of the same build must contain the PowerVR packages (`gles-user-module`, `pvr-libgbm`, `pvr-wayland-kms`, `pvr-wayland-wsegl`)
 - **`pvr-gnome/`** — GNOME-specific wrappers: gnome-shell-wrapper, Xwayland-wrapper, pvr-egl-wrapper, application wrappers (cheese, foxglove, rviz2, chromium), environment generator (`90-pvr-gpu-env`), shim libraries (`libpvr-gnome-shim.so`, `librviz-nomsaa.so`)
 
 ## Graphics Benchmark Results
@@ -237,13 +241,13 @@ The `files_to_add/` directory contains the runtime files staged into the rootfs:
 | **Board**       | **GPU**                           | **Score** | **Notes**                                            |
 |-----------------|-----------------------------------|-----------|------------------------------------------------------|
 | rcar-v4h-sbc    | PowerVR GSX                       | ~800      | Highest measured graphics performance                |
-| imdt-v2h-sbc    | PowerVR GSX with Zink/Vulkan path | ~275      | Usable GNOME desktop performance                     |
-| rzv2h-evk       | Mali G31 with Panfrost            | ~275      | Usable GNOME desktop performance                     |
-| rzv2h-rdk       | Mali G31 with Panfrost            | ~275      | Similar graphics performance to RZ/V2H EVK           |
-| rzg2l-100       | Mali G31 with Panfrost            | ~67       | Functional but constrained desktop performance       |
-| rzg2l-evk       | Mali G31 with Panfrost            | ~67       | Functional but constrained desktop performance       |
-| rzv2l-evk       | Mali G31 with Panfrost            | ~67       | Functional but constrained desktop performance       |
-| rzg2l-sbc       | Mali G31 with Panfrost            | ~55       | Lowest measured result; swap is recommended           |
+| imdt-v2h-sbc    | Mali G31 with Mesa Panfrost | ~275      | Usable GNOME desktop performance                     |
+| rzv2h-evk       | Mali G31 with Mesa Panfrost            | ~275      | Usable GNOME desktop performance                     |
+| rzv2h-rdk       | Mali G31 with Mesa Panfrost            | ~275      | Similar graphics performance to RZ/V2H EVK           |
+| rzg2l-100       | Mali G31 with Mesa Panfrost            | ~67       | Functional but constrained desktop performance       |
+| rzg2l-evk       | Mali G31 with Mesa Panfrost            | ~67       | Functional but constrained desktop performance       |
+| rzv2l-evk       | Mali G31 with Mesa Panfrost            | ~67       | Functional but constrained desktop performance       |
+| rzg2l-sbc       | Mali G31 with Mesa Panfrost            | ~55       | Lowest measured result; swap is recommended           |
 
 Scores are indicative results under controlled test conditions. They should not be treated as absolute GPU-performance specifications.
 
@@ -307,18 +311,18 @@ The measured differences should not be attributed to RAM alone. Desktop performa
 | **Board**       | **GPU**                           | **Suitability** | **Notes**                                                         |
 |-----------------|-----------------------------------|-----------------|-------------------------------------------------------------------|
 | rcar-v4h-sbc    | PowerVR GSX                       | Recommended     | Best measured graphics performance and strongest desktop experience |
-| imdt-v2h-sbc    | PowerVR GSX with Zink/Vulkan path | Recommended     | Suitable for full GNOME desktop and GUI demonstrations             |
-| rzv2h-evk       | Mali G31 with Panfrost            | Recommended     | Suitable for GNOME desktop evaluation and standard GUI workloads   |
-| rzv2h-rdk       | Mali G31 with Panfrost            | Recommended     | Similar suitability to RZ/V2H EVK                                  |
+| imdt-v2h-sbc    | Mali G31 with Mesa Panfrost | Recommended     | Suitable for full GNOME desktop and GUI demonstrations             |
+| rzv2h-evk       | Mali G31 with Mesa Panfrost            | Recommended     | Suitable for GNOME desktop evaluation and standard GUI workloads   |
+| rzv2h-rdk       | Mali G31 with Mesa Panfrost            | Recommended     | Similar suitability to RZ/V2H EVK                                  |
 
 ### Usable with Limitations
 
 | **Board**       | **GPU**                | **Suitability**          | **Notes**                                                        |
 |-----------------|------------------------|--------------------------|------------------------------------------------------------------|
-| rzg2l-100       | Mali G31 with Panfrost | Usable with limitations  | GNOME is functional but desktop responsiveness is limited        |
-| rzg2l-evk       | Mali G31 with Panfrost | Usable with limitations  | Better suited to lightweight desktop usage                       |
-| rzv2l-evk       | Mali G31 with Panfrost | Usable with limitations  | Better suited to lightweight desktop usage                       |
-| rzg2l-sbc       | Mali G31 with Panfrost | Usable with limitations  | Swap is recommended; LXDE is preferred for sustained desktop use |
+| rzg2l-100       | Mali G31 with Mesa Panfrost | Usable with limitations  | GNOME is functional but desktop responsiveness is limited        |
+| rzg2l-evk       | Mali G31 with Mesa Panfrost | Usable with limitations  | Better suited to lightweight desktop usage                       |
+| rzv2l-evk       | Mali G31 with Mesa Panfrost | Usable with limitations  | Better suited to lightweight desktop usage                       |
+| rzg2l-sbc       | Mali G31 with Mesa Panfrost | Usable with limitations  | Swap is recommended; LXDE is preferred for sustained desktop use |
 
 ## Swap Configuration for RZ/G2L SBC
 

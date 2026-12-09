@@ -2,7 +2,7 @@
 # GPU-aware gnome-control-center print-renderer launcher.
 # On PowerVR (V4H): re-inject PVR vulkan/zink vars so System Details reports
 #   the real GPU instead of llvmpipe.
-# On Panfrost/Mesa (G2L): pass through — Mesa reports correctly.
+# On Mesa Panfrost boards (G2L): pass through — Mesa reports correctly.
 # Installed as /usr/libexec/gnome-control-center-print-renderer via dpkg-divert.
 
 has_pvr_gpu() {

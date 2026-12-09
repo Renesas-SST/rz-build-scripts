@@ -1,6 +1,6 @@
 #!/bin/sh
 # Systemd user-environment-generator: emit PVR session env vars ONLY when
-# PowerVR GPU hardware is present. On Panfrost/Mesa boards this outputs
+# PowerVR GPU hardware is present. On Mesa Panfrost boards this outputs
 # nothing, so the session gets a clean Mesa environment.
 #
 # Replaces the static environment.d/90-powervr-gtk.conf which would break

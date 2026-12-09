@@ -69,3 +69,10 @@ else
 
 	echo "User '$USERNAME' created and granted privileges successfully."
 fi
+
+# The GPU render node and the dma-buf heaps (udev rule 70-dma-heap.rules) belong to the
+# render group; the logind ACL only covers the DRI nodes of the active seat
+if getent group render > /dev/null 2>&1 || groupadd -r render; then
+	usermod -aG render "$USERNAME"
+	echo "User '$USERNAME' added to the render group."
+fi
