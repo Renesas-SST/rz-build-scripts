@@ -1,8 +1,9 @@
 This directory includes libpvrWAYLAND_WSEGL.so.3.1.1, a PowerVR Wayland
-WSEGL implementation based on renesas-rcar/wayland-wsegl with
-zwp_linux_dmabuf_feedback_v1 support for GNOME/Mutter on Ubuntu 24.04.
+WSEGL implementation based on renesas-rcar/wayland-wsegl, patched so
+that its dmabuf negotiation stays on a protocol version whose legacy
+format/modifier events GNOME/Mutter still sends (Ubuntu 24.04).
 
-Base upstream: https://github.com/renesas-rcar/wayland-wsegl (branch rcar_gen5)
+Forked repo: https://github.com/Renesas-SST/wayland-wsegl (branch rcar_gen5)
 
 -----------------------------------------------------------------------
 
