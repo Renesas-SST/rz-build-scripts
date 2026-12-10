@@ -8,7 +8,7 @@ Source code: https://github.com/Renesas-SST/libpvr1-v4h-gnome
 
 MIT License
 
-Copyright (c) 2025-2026 Renesas Electronics Corporation
+Copyright (c) 2026 Renesas Electronics Corp.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
