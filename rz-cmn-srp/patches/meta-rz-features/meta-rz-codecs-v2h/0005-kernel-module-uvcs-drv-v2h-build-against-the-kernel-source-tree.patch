@@ -1,0 +1,37 @@
+From: Tien Nguyen <tien.nguyen.uh@renesas.com>
+Subject: [PATCH] kernel-module-uvcs-drv-v2h: build against the kernel source tree and name the module uvcs_drv_v2h
+
+KERNELDIR pointed at kernel-build-artifacts, so the module Makefile's
+'make -C $(KERNELDIR) M=... modules' fails with "No rule to make target 'modules'".
+Pass the source tree as KERNELDIR and the artifacts dir as O=. Also make the
+module rename sed idempotent so repeated do_compile runs do not stack suffixes.
+
+Upstream-Status: Inappropriate [yocto build fix]
+Signed-off-by: Tien Nguyen <tien.nguyen.uh@renesas.com>
+---
+--- a/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv-v2h_4.3.4.0.bb
++++ b/meta-rz-codecs-v2h/recipes-kernel/kernel-module-uvcs-drv/kernel-module-uvcs-drv-v2h_4.3.4.0.bb
+@@ -27,7 +27,11 @@
+ S = "${WORKDIR}/uvcs_kernel_package"
+ B = "${S}/src/makefile"
+ 
+-EXTRA_OEMAKE = "KERNELDIR=${STAGING_KERNEL_BUILDDIR}"
++# The module Makefile runs "make -C $(KERNELDIR) M=... modules". KERNELDIR must be the
++# kernel source tree (it has the top-level Makefile); the build artifacts dir is passed as O=
++# so .config/Module.symvers are still used. Pointing KERNELDIR at kernel-build-artifacts
++# fails with "No rule to make target 'modules'".
++EXTRA_OEMAKE = "KERNELDIR=${STAGING_KERNEL_DIR} O=${STAGING_KERNEL_BUILDDIR}"
+ EXTRA_OEMAKE += "CROSS_COMPILE=${TARGET_PREFIX}"
+ EXTRA_OEMAKE += "KCFLAGS='-ffile-prefix-map=${STAGING_KERNEL_DIR}=/usr/src/kernel'"
+ 
+@@ -38,7 +42,9 @@
+     export UVCS_INC="${S}"
+     export VCP4_SRC="${S}/src"
+     # Unique module identity: uvcs_drv -> uvcs_drv_v2h (the RZ/G2L module keeps uvcs_drv)
+-    sed -i 's/uvcs_drv/uvcs_drv_v2h/g' ${B}/Makefile
++    # Collapse any "uvcs_drv[_v2h]*" run to a single "uvcs_drv_v2h" so repeated do_compile
++    # runs don't stack suffixes (uvcs_drv_v2h_v2h_...). Idempotent.
++    sed -i -E 's/uvcs_drv(_v2h)*/uvcs_drv_v2h/g' ${B}/Makefile
+ }
+ 
+ # Build the kernel module without the kernel-version suffix in the package name
