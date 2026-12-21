@@ -49,7 +49,7 @@ install_v4h_pcie_firmware() {
 
 	# Copy the Sparrow Hawk PCIe PHY firmware and its licence file
 	copy_firmware_file "/lib/firmware/rcar_gen4_pcie.bin" "${ubuntu_rootfs}/lib/firmware"
-	copy_firmware_file "/lib/firmware/LICENCE.r8a779g_pcie_phy" "${ubuntu_rootfs}/lib/firmware"
+	copy_firmware_file "/lib/firmware/LICENCE.r8a779g-pcie-phy" "${ubuntu_rootfs}/lib/firmware"
 	copy_firmware_file "/lib/firmware/ap1302_ar1335_single_fw.bin" "${ubuntu_rootfs}/lib/firmware"
 
 	# Copy NXP WiFi firmware if available

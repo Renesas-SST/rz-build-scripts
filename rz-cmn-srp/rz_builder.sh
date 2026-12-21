@@ -1057,6 +1057,11 @@ build() {
 						run_ubuntu_build "${IMAGE}"
 					' </dev/null
 				)
+				ubuntu_rc=$?
+				if [ "$ubuntu_rc" -ne 0 ]; then
+					log_error "Ubuntu build failed for ${img} (exit ${ubuntu_rc}). Stopping."
+					exit 1
+				fi
 
 				log_info "Finished building ${img}"
 			done
@@ -1089,6 +1094,11 @@ build() {
 						run_ubuntu_build "${IMAGE}"
 					' </dev/null
 				)
+				ubuntu_rc=$?
+				if [ "$ubuntu_rc" -ne 0 ]; then
+					log_error "Ubuntu build failed for ${img} (exit ${ubuntu_rc}). Stopping."
+					exit 1
+				fi
 
 				log_info "Finished building ${img}"
 			done

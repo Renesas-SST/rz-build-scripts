@@ -158,9 +158,6 @@ install_powervr_graphics() {
 		echo "NOT FOUND: /usr/lib/systemd/system/weston.service (keeping apt default)"
 	fi
 
-	copy_required_file "/etc/powervr.ini" "${ubuntu_rootfs}/etc" || return 1
-	copy_required_file "/etc/udev/rules.d/72-pvr-seat.rules" "${ubuntu_rootfs}/etc/udev/rules.d" || return 1
-
 	# ===== Copy PowerVR executables and scripts =====
 	echo ""
 	echo "Copying PowerVR executables..."
@@ -213,12 +210,28 @@ EOF
 
 	# ===== Verify installation =====
 	echo ""
-	echo "PowerVR graphics copy summary:"
 	echo "  Copied: $copied"
 
-	if [ -f "${ubuntu_rootfs}${pvr_install_dir}/libkms.so.1.0.0" ] && \
+	# The GPU payload itself must be there. Without it the step would report
+	# success while the image has no GPU stack (libkms alone is not enough).
+	local payload_ok=1
+	local payload_file
+	for payload_file in \
+		"${ubuntu_rootfs}${pvr_install_dir}/libEGL.so" \
+		"${ubuntu_rootfs}${pvr_install_dir}/libGLESv2.so"; do
+		if [ ! -f "$payload_file" ]; then
+			echo "ERROR: PowerVR payload missing: ${payload_file#${ubuntu_rootfs}}"
+			payload_ok=0
+		fi
+	done
+	if ! ls "${ubuntu_rootfs}/lib/firmware"/rgx.fw* >/dev/null 2>&1; then
+		echo "ERROR: PowerVR firmware (rgx.fw*) missing from the Yocto rootfs"
+		payload_ok=0
+	fi
+
+	if [ "$payload_ok" -eq 1 ] && \
+	   [ -f "${ubuntu_rootfs}${pvr_install_dir}/libkms.so.1.0.0" ] && \
 	   [ -L "${ubuntu_rootfs}${pvr_install_dir}/libkms.so.1" ] && \
-	   [ -f "${ubuntu_rootfs}/etc/powervr.ini" ] && \
 	   [ -f "${ubuntu_rootfs}/etc/modules-load.d/pvrsrvkm.conf" ]; then
 		echo "SUCCESS: PowerVR libraries copied to Ubuntu rootfs"
 		echo "Library directory contents:"
