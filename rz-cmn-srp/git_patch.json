@@ -105,7 +105,8 @@
 					"patches/meta-rz-features/meta-rz-codecs-v2h/0001-meta-rz-codecs-v2h-adapt-the-RZ-V2H-SDK-layer-to-sty.patch",
 					"patches/meta-rz-features/meta-rz-codecs-v2h/0002-meta-rz-codecs-v2h-install-the-RZ-V2H-codec-stack-in.patch",
 					"patches/meta-rz-features/meta-rz-codecs-v2h/0003-meta-rz-codecs-v2h-select-the-codec-stack-at-boot-ke.patch",
-					"patches/meta-rz-features/meta-rz-codecs-v2h/0004-meta-rz-codecs-v2h-add-RZ-V2H-ISU-support-to-the-sha.patch"],
+					"patches/meta-rz-features/meta-rz-codecs-v2h/0004-meta-rz-codecs-v2h-add-RZ-V2H-ISU-support-to-the-sha.patch",
+					"patches/meta-rz-features/meta-rz-codecs-v2h/0005-kernel-module-uvcs-drv-v2h-build-against-the-kernel-source-tree.patch"],
 		"type": "local",
 		"add_files": [
 			{
