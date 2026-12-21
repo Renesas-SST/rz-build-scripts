@@ -1,11 +1,11 @@
 #!/bin/bash
 # --------------------------------------------------------------------------#
 # Description:
-# Stage the GNOME + PowerVR desktop files into the Ubuntu rootfs.
-#  - stage_gnome_assets: the GPU-aware wrappers, the shim libraries and the
-#    session environment (files_to_add/pvr-gnome). Needed on every board, the
-#    wrappers fall back to the stock Mesa behaviour when there is no PowerVR.
-#  - install_gnome_pvr: the PowerVR userspace (V4H only): 16 PowerVR libraries
+# PowerVR userspace layout shared by the Core, LXDE and GNOME images (V4H only).
+#  - stage_gnome_assets: GNOME only. The GPU-aware wrappers, the shim libraries
+#    and the session environment (files_to_add/pvr-gnome). Its wrappers fall
+#    back to the stock Mesa behaviour when there is no PowerVR.
+#  - install_pvr_userspace: the PowerVR userspace (V4H only): 16 PowerVR libraries
 #    and the pkg-config and OpenCL ICD files from the Yocto rootfs,
 #    libpvrWAYLAND_WSEGL.so.3.1.1 and the small files of files_to_add/pvr
 #    (udev rule, pvr-run), the SONAME symlinks, the module autoload and the
@@ -66,8 +66,8 @@ stage_gnome_assets() {
 	return 0
 }
 
-# install_gnome_pvr <yocto_rootfs> <ubuntu_rootfs> [pvr_dir]
-install_gnome_pvr() {
+# install_pvr_userspace <yocto_rootfs> <ubuntu_rootfs> [pvr_dir]
+install_pvr_userspace() {
 	local yocto_rootfs ubuntu_rootfs pvr_dir
 	yocto_rootfs="$(_gnome_abs_path "${1:-.}")"
 	ubuntu_rootfs="$(_gnome_abs_path "${2:-.}")"
@@ -83,7 +83,7 @@ install_gnome_pvr() {
 		return 1
 	fi
 
-	echo "Staging the PowerVR userspace for the GNOME desktop into Ubuntu rootfs..."
+	echo "Staging the PowerVR userspace into Ubuntu rootfs..."
 
 	# ===== (a1) Copy Yocto-identical PVR .so files from Yocto rootfs =====
 	echo ""
@@ -256,7 +256,7 @@ install_gnome_pvr() {
 
 	# ===== Summary =====
 	echo ""
-	echo "PowerVR staging summary for the GNOME desktop:"
+	echo "PowerVR userspace staging summary:"
 	echo "  base PVR: $((${#yocto_libs[@]} + ${#yocto_files[@]} + 1)) .so + dlcsrv_REL + pkg-config and OpenCL ICD files from the Yocto rootfs, libpvrWAYLAND_WSEGL.so.3.1.1, udev rule and pvr-run from files_to_add/pvr"
 	echo "  symlinks: $((${#pvr_links[@]} + ${#gbm_links[@]})) SONAME symlinks (${#pvr_links[@]} pvr/ + ${#gbm_links[@]} gbm/)"
 	echo "  module:   pvrsrvkm.conf autoload"
