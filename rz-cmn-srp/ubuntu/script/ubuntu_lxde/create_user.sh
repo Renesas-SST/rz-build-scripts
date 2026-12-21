@@ -45,3 +45,11 @@ else
 
 	echo "User '$USERNAME' created with the password '$PASSWORD' and granted privileges successfully."
 fi
+
+# Render group: needed to open /dev/dri/renderD* and /dev/dma_heap (PowerVR GPU).
+# GNOME adds its users the same way. Applied to existing users as well.
+if getent group render >/dev/null 2>&1; then
+	usermod -aG render "$USERNAME"
+else
+	echo "Warning: group 'render' not found; $USERNAME not added to it."
+fi
