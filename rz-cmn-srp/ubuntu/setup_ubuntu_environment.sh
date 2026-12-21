@@ -27,7 +27,6 @@ source_env(){
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_env.sh
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_rootfs.sh
 		. ${SCRIPT_DIR}/include/ubuntu_gnome/prepare_conf.sh
-		. ${SCRIPT_DIR}/include/ubuntu_gnome/install_gnome_pvr.sh
 	else
 		echo "Invalid value passed for UBUNTU_TYPE . Set UBUNTU_TYPE to proper value (CORE / LXDE / GNOME) in config.ini file."
 		exit 1
@@ -47,6 +46,7 @@ source_env(){
 # Load V4H support scripts (Sparrow Hawk (R-Car V4H SBC) board)
 . ${SCRIPT_DIR}/include/common/install_v4h_pcie_firmware.sh
 . ${SCRIPT_DIR}/include/common/install_powervr_graphics.sh
+. ${SCRIPT_DIR}/include/common/install_pvr_userspace.sh
 . ${SCRIPT_DIR}/include/common/setup_libdrm_pvr.sh
 . ${SCRIPT_DIR}/include/common/setup_wayland_pvr.sh
 . ${SCRIPT_DIR}/include/common/install_libcamera.sh
@@ -215,6 +215,9 @@ main_ubuntu_core(){
 
 	install_powervr_graphics "artifacts_rootfs_source" "rootfs"
 	v4h_step_result $? "install_powervr_graphics" "artifacts_rootfs_source"
+
+	install_pvr_userspace "artifacts_rootfs_source" "rootfs" "${SCRIPT_DIR}/files_to_add/pvr"
+	v4h_step_result $? "install_pvr_userspace" "artifacts_rootfs_source"
 
 	setup_libdrm_pvr "artifacts_rootfs_source" "rootfs"
 	v4h_step_result $? "setup_libdrm_pvr" "artifacts_rootfs_source"
@@ -410,8 +413,8 @@ main_ubuntu_gnome(){
 	fi
 
 	# PowerVR userspace: required on V4H only
-	install_gnome_pvr "artifacts_rootfs_source" "rootfs" "${SCRIPT_DIR}/files_to_add/pvr"
-	v4h_step_result $? "install_gnome_pvr" "artifacts_rootfs_source"
+	install_pvr_userspace "artifacts_rootfs_source" "rootfs" "${SCRIPT_DIR}/files_to_add/pvr"
+	v4h_step_result $? "install_pvr_userspace" "artifacts_rootfs_source"
 
 	chroot_run_1_script ${UBUNTU_GNOME_SCRIPT_PATH} "setup_gnome_pvr_chroot.sh"
 	if [ $? -eq 1 ]; then
@@ -584,6 +587,9 @@ main_ubuntu_lxde(){
 
 	install_powervr_graphics "rootfs_qt" "rootfs"
 	v4h_step_result $? "install_powervr_graphics" "rootfs_qt"
+
+	install_pvr_userspace "rootfs_qt" "rootfs" "${SCRIPT_DIR}/files_to_add/pvr"
+	v4h_step_result $? "install_pvr_userspace" "rootfs_qt"
 
 	setup_libdrm_pvr "rootfs_qt" "rootfs"
 	v4h_step_result $? "setup_libdrm_pvr" "rootfs_qt"
