@@ -158,6 +158,11 @@ install_powervr_graphics() {
 		echo "NOT FOUND: /usr/lib/systemd/system/weston.service (keeping apt default)"
 	fi
 
+	# PowerVR runtime configuration from the Yocto rootfs. Without /etc/powervr.ini the
+	# PowerVR EGL cannot start: gnome-shell then stops with "The GPU /dev/dri/card0 chosen
+	# as primary is not supported by EGL" and GDM shows no greeter.
+	copy_required_file "/etc/powervr.ini" "${ubuntu_rootfs}/etc" || return 1
+
 	# ===== Copy PowerVR executables and scripts =====
 	echo ""
 	echo "Copying PowerVR executables..."
@@ -232,6 +237,7 @@ EOF
 	if [ "$payload_ok" -eq 1 ] && \
 	   [ -f "${ubuntu_rootfs}${pvr_install_dir}/libkms.so.1.0.0" ] && \
 	   [ -L "${ubuntu_rootfs}${pvr_install_dir}/libkms.so.1" ] && \
+	   [ -f "${ubuntu_rootfs}/etc/powervr.ini" ] && \
 	   [ -f "${ubuntu_rootfs}/etc/modules-load.d/pvrsrvkm.conf" ]; then
 		echo "SUCCESS: PowerVR libraries copied to Ubuntu rootfs"
 		echo "Library directory contents:"
