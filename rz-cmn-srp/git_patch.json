@@ -20,7 +20,7 @@
 	},
 	"meta-renesas": {
 		"url": "https://github.com/Renesas-SST/meta-renesas.git",
-		"branch": "styhead/rz-cmn",
+		"branch": "styhead/rz-cmn-3.4-fix",
 		"tag": "",
 		"commit": "",
 		"patches": [],
@@ -134,7 +134,7 @@
 	},
 	"rzv2h_opencv_accelerator": {
 		"url": "https://github.com/Renesas-SST/rzv2h_opencv_accelerator.git",
-		"branch": "styhead/rz-cmn",
+		"branch": "styhead/rz-cmn-3.3-quoctrinh-revert-6.18-drp",
 		"tag": "",
 		"commit": "",
 		"patches": [],
