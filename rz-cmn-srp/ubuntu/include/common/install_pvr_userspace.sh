@@ -57,7 +57,7 @@ stage_gnome_assets() {
 	fi
 
 	echo "Staging pvr-gnome assets from: $assets_dir"
-	cp -a "${assets_dir}"/. "${ubuntu_rootfs}/" || return 1
+	cp -a --no-preserve=ownership "${assets_dir}"/. "${ubuntu_rootfs}/" || return 1
 	if [ ! -f "${ubuntu_rootfs}/usr/share/pvr-gnome/gnome-shell-wrapper" ]; then
 		echo "ERROR: gnome-shell-wrapper not found after staging -- asset copy failed"
 		return 1
@@ -198,7 +198,7 @@ install_pvr_userspace() {
 	# ===== (a3) Copy files_to_add/pvr (libpvrWAYLAND_WSEGL, udev rule, pvr-run) =====
 	echo ""
 	echo "Copying libpvrWAYLAND_WSEGL.so.3.1.1, udev rule and pvr-run from: $pvr_dir"
-	cp -a "${pvr_dir}"/. "${ubuntu_rootfs}/" || return 1
+	cp -a --no-preserve=ownership "${pvr_dir}"/. "${ubuntu_rootfs}/" || return 1
 	if [ ! -f "${ubuntu_pvr}/libpvrWAYLAND_WSEGL.so.3.1.1" ]; then
 		echo "ERROR: Missing libpvrWAYLAND_WSEGL.so.3.1.1 after staging from $pvr_dir"
 		return 1
